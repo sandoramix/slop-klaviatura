@@ -14,7 +14,7 @@ export async function ownSongs() {
   return found.filter(e => e !== null);
 }
 export const allSongs = async () => [...bundled, ...await ownSongs()];
-const files = import.meta.glob<string>('../../../static/songs/*.mid', { query: '?url', import: 'default', eager: true });
+const files = import.meta.glob<string>('../../../static/songs/*.{mid,mxl,musicxml}', { query: '?url', import: 'default', eager: true });
 /** The bytes of a listed song. Anything else in the folder is not given out. */
 export async function songFile(file: string): Promise<Uint8Array<ArrayBuffer> | null> {
   const own = (await ownSongs()).some(e => e.file === file) ? await readFile(join(dir, file)) : null; if (own) return new Uint8Array(own);

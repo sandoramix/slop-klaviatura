@@ -25,7 +25,7 @@ export default defineConfig(({ mode }) => {
         manifest: false,                       // static/manifest.webmanifest, linked in app.html
         maximumFileSizeToCacheInBytes: 4e6,
         generateSW: {
-          globPatterns: ['client/**/*.{js,css,html,svg,woff2,json,glb,webmanifest}', 'client/songs/*.mid', 'prerendered/**/*.html'],
+          globPatterns: ['client/**/*.{js,css,html,svg,woff2,json,glb,webmanifest}', 'client/songs/*.{mid,mxl,musicxml}', 'prerendered/**/*.html'],
           navigateFallback: '/', navigateFallbackDenylist: [/\/api\//, /\.(txt|xml|png)$/],
         },
       }),

@@ -222,6 +222,11 @@ export async function findSong(arg: string): Promise<string> {
 export const songInfo = (id: string) => allSongs().find(s => s.id === id);
 export const levelOf = (s: SongInfo) => s.level ?? difficulty(s.notes, s.sec);
 export const levelWord = (n: number) => (n <= 3 ? 'Easy' : n <= 6 ? 'Medium' : 'Hard');
+/** MIDI, compressed MusicXML (.mxl) or plain MusicXML, told apart by the first bytes. */
+function parseSong(buf: Uint8Array): Score {
+  if (String.fromCharCode(...buf.subarray(0, 4)) === 'MThd') return parseMIDI(buf);
+  return parseMusicXML(buf[0] === 0x50 && buf[1] === 0x4b ? readMXL(buf) : new TextDecoder('utf-8').decode(buf));
+}
 export async function openSong(id: string): Promise<Score> {
   if (!/^[lbm]:/.test(id)) throw new Error('This song is not in the library.');
   const name = id.slice(2);
@@ -231,7 +236,7 @@ export async function openSong(id: string): Promise<Score> {
     for (const wait of [loadSongIndex, () => refreshing]) if (!e) { await wait(); e = songs.index.find(s => s.title === name); }
     if (!e) throw new Error('This song is not in the library any more.');
     const file = async () => { const r = await fetch(asset(`songs/${e.file}` as 'songs/index.json')); if (!r.ok) throw new Error(`Could not download ${e.file} (HTTP ${r.status}).`); return r.arrayBuffer(); };
-    sc = parseMIDI(new Uint8Array(await (e.from ? remoteFile(e.from) : file())));
+    sc = parseSong(new Uint8Array(await (e.from ? remoteFile(e.from) : file())));
     if (e.bars) sc = sliceBars(sc, ...e.bars);
     sc.title = e.title;
   } else if (id.startsWith('b:')) {
@@ -255,11 +260,7 @@ export async function saveSong(sc: Score): Promise<string> {
 }
 export function removeSong(id: string) { delete songs.mine[id.slice(2)]; delete progress.songs[id]; delete progress.study[id]; delete progress.marks[id]; void keepSongs([], [id.slice(2)]); nameSongs(); }
 export async function importFile(file: File, taken?: Set<string>): Promise<string> {
-  const buf = new Uint8Array(await file.arrayBuffer());
-  let sc: Score;
-  if (String.fromCharCode(...buf.subarray(0, 4)) === 'MThd') sc = parseMIDI(buf);
-  else if (buf[0] === 0x50 && buf[1] === 0x4b) sc = parseMusicXML(readMXL(buf));
-  else sc = parseMusicXML(new TextDecoder('utf-8').decode(buf));
+  const sc = parseSong(new Uint8Array(await file.arrayBuffer()));
   if (!sc.notes.length) throw new Error('There are no notes in this file.');
   // several files at once often share a title inside, such as 'Piano'
   if (!sc.title || taken?.has(sc.title)) sc.title = file.name.replace(/\.[^.]+$/, '');

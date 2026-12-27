@@ -91,7 +91,7 @@ Drop a `.mid` file into `static/songs/` and add an entry to `static/songs/index.
 
 ## Your own songs on the server
 
-Songs that may not be published here can live in a folder of their own on the server. Put the `.mid` files and an
+Songs that may not be published here can live in a folder of their own on the server. Put the files (MusicXML `.mxl` or `.musicxml`, which keep printed fingerings and hands, or `.mid`) and an
 `index.json` (same format as above) in it, and point `SONGS_DIR` at it or mount it as `songs-extra/` in the folder
 the server starts from:
 
