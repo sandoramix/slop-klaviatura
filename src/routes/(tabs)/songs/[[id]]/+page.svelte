@@ -7,7 +7,8 @@
   import Split from '#ui/Split.svelte';
   import SiteSongs from '#ui/SiteSongs.svelte';
   import { inAndroidApp } from '#lib/updater.svelte.ts';
-  import SongRow from '#ui/SongRow.svelte';
+  import SongList from '#ui/SongList.svelte';
+  import { arrange } from '#lib/arrange.ts';
   import { say, songTitle } from '#lib/names.svelte.ts';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -33,13 +34,13 @@
   let showHidden = $state(false);
   const inPart = (s: SongInfo, g: string) => (g === 'fav' ? !words.length && progress.marks[s.id] === 'fav' : s.group === g);
   const tucked = $derived(words.length ? 0 : ofLevel.filter(s => progress.marks[s.id] === 'hide' && inPart(s, part)).length);
-  const groups = $derived(parts.filter(([g]) => words.length || g === part).map(([g, name]) => ({ g, name, list: ofLevel.filter(s => { if (!inPart(s, g) || (only && !words.length && s.sub !== only) || (progress.marks[s.id] === 'hide' && !words.length && !showHidden)) return false; const hay = (s.title + ' ' + songTitle(s.id) + ' ' + (s.credit ?? '')).toLowerCase(); return words.every(w => hay.includes(w)); }).sort((a, b) => (g === 'mine' ? 0 : levelOf(a) - levelOf(b))) })).filter(x => x.list.length));
+  const groups = $derived(parts.filter(([g]) => words.length || g === part).map(([g, name]) => ({ g, name, list: ofLevel.filter(s => { if (!inPart(s, g) || (only && !words.length && s.sub !== only) || (progress.marks[s.id] === 'hide' && !words.length && !showHidden)) return false; const hay = (s.title + ' ' + songTitle(s.id) + ' ' + (s.credit ?? '')).toLowerCase(); return words.every(w => hay.includes(w)); }) })).filter(x => x.list.length).map(x => ({ ...x, pieces: arrange(x.list, s => songTitle(s.id)) })));
   const count = $derived(groups.reduce((n, x) => n + x.list.length, 0));
   // a song opened by a link shows its own section
   $effect(() => { const s = asked && songInfo(asked); if (s) untrack(() => { if (prefs.section === 'fav' && progress.marks[s.id] === 'fav') return; prefs.section = s.group; if (s.sub !== sub) sub = ''; }); });
   let top: HTMLElement;
   function pick(g: string) { prefs.section = g; q = ''; top.closest('.list')!.scrollTop = 0; scrollTo(0, 0); }
-  const id = $derived(asked ?? groups[0]?.list[0].id ?? 'b:Ode to Joy');
+  const id = $derived(asked ?? groups[0]?.pieces[0].songs[0].id ?? 'b:Ode to Joy');
   // next to the list, the song that plays also opens, so its hands can be watched. On a phone the list stays.
   const single = matchMedia('(max-width: 640px), (max-width: 860px) and (min-height: 481px)');
   const show = (id: string) => { if (!single.matches) void goto(href('songs', id), { replace: true, reset: false }); };
@@ -60,10 +61,8 @@
     {#if songs.error}<p class="err small">{songs.error}</p>{/if}
   {/snippet}
   {#snippet list()}
-    {#each groups as { g, name: title, list } (g)}
-      {#if words.length}<h2 class="group">{title}</h2>{/if}
-      {#each list as s (s.id)}<SongRow {s} current={s.id === id} onplay={() => show(s.id)} />{/each}
-    {:else}<p class="none muted">No song matches. Try another word or level, or add the song yourself.</p>{/each}
+    {#if groups.length}<SongList groups={groups} titled={words.length > 0} current={id} onplay={show} />
+    {:else}<p class="none muted">No song matches. Try another word or level, or add the song yourself.</p>{/if}
     {#if tucked}<button class="plain hidden small" onclick={() => (showHidden = !showHidden)}>{showHidden ? 'Put hidden songs away' : `Show ${plural(tucked, 'hidden song')}`}</button>{/if}
   {/snippet}
   <Song {id} onremove={id.startsWith('l:') ? () => (removing = songInfo(id)!) : undefined} />

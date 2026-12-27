@@ -40,8 +40,8 @@
   </div>
 </div>
 <style>
-  .split { position: relative; display: grid; grid-template-columns: var(--list, clamp(300px, 26vw, 360px)) minmax(0, 1fr); height: 100dvh; }
-  .grip { position: absolute; top: 0; bottom: 0; left: calc(var(--list, clamp(300px, 26vw, 360px)) - 4px); width: 8px; z-index: 5; cursor: col-resize; touch-action: none; }
+  .split { position: relative; display: grid; grid-template-columns: var(--list, clamp(320px, 30vw, 400px)) minmax(0, 1fr); height: 100dvh; }
+  .grip { position: absolute; top: 0; bottom: 0; left: calc(var(--list, clamp(320px, 30vw, 400px)) - 4px); width: 8px; z-index: 5; cursor: col-resize; touch-action: none; }
   .grip:hover, .grip.dragging, .grip:focus-visible { background: linear-gradient(90deg, transparent 2px, var(--mark) 2px 6px, transparent 6px); outline: none; }
   .list { --under: var(--surface); background: var(--under); overflow-y: auto; border-right: 1px solid var(--line); padding: 0 12px 24px; }
   header { position: sticky; top: 0; z-index: 3; background: var(--under); border-bottom: 1px solid var(--line); margin: 0 -12px 8px; padding: 22px 24px 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; } header :global(.seg) { justify-self: start; } h1 { font-size: 1.5rem; }
