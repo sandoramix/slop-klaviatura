@@ -17,12 +17,15 @@ import type { HandView, KeysScene } from './keys';
 import { handColor, pill, prep, T } from './theme';
 
 const DEPTH = 0.112, BLACK_H = 0.0115, LOW = 21, COUNT = 88;
-/** Only the fingers are shown: a hand fades out just past the front edge of the keys (z = 0). `fat` swells it, for an outline. */
+/** Where a hand has faded out, past the front edge of the keys (z = 0): just the fingers, or with palm and wrist. */
+const CUT = { value: 0.016 };
+/** `fat` swells the hand, for an outline. */
 function fade<M extends Material>(m: M, fat = 0): M {
   m.onBeforeCompile = sh => {
+    sh.uniforms.uCut = CUT;
     if (fat) sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position + normalize(normal) * ${fat};`);
     sh.vertexShader = 'varying float vNear;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvNear = (modelMatrix * vec4(transformed, 1.0)).z;');
-    sh.fragmentShader = 'varying float vNear;\n' + sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\nif (vNear > 0.016) discard;\ngl_FragColor.a *= 1.0 - smoothstep(-0.008, 0.016, vNear);');
+    sh.fragmentShader = 'varying float vNear;\nuniform float uCut;\n' + sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\nif (vNear > uCut) discard;\ngl_FragColor.a *= 1.0 - smoothstep(uCut - 0.024, uCut, vNear);');
   };
   m.customProgramCacheKey = () => 'fade' + fat;
   return m;
@@ -94,11 +97,12 @@ export class Keys3D {
     const size = this.gl.getSize(SIZE); const dpr = Math.min(2, devicePixelRatio || 1);
     if (size.x !== W || size.y !== H || this.gl.getPixelRatio() !== dpr) { this.gl.setPixelRatio(dpr); this.gl.setSize(W, H, false); }
     // a little room below the keys where the fingers fade out; when space is short, the far end of the keys is cut off, as under a fallboard
-    const ppm = W / (s.cam.n * KEY), top = clamp((H * (withHands ? 0.92 : 1)) / ppm, withHands ? 0.08 : 0.04, DEPTH + 0.001);
+    const ppm = W / (s.cam.n * KEY), top = clamp((H * (withHands ? (s.palm ? 0.6 : 0.92) : 1)) / ppm, withHands ? 0.08 : 0.04, DEPTH + 0.001);
     this.view = { W, H, ppm, top, x0: s.cam.x0 * KEY };    const c = this.cam, half = W / ppm / 2, mid = this.view.x0 + half, dir = UP;
     c.left = -half; c.right = half; c.top = 0; c.bottom = -H / ppm;
     c.position.copy(new Vector3(mid, 0, 0)).add(new Vector3(0, 1, -top));
     c.up.set(0, 0, -1); c.lookAt(c.position.clone().sub(dir)); c.updateProjectionMatrix();
+    CUT.value = s.palm ? 0.11 : 0.016;
     this.paintKeys(s);
     const cast = s.flat ? this.flat : this.solid;
     for (const a of [...this.solid.values(), ...this.flat.values(), ...this.ghost.values()]) a.group.visible = false;

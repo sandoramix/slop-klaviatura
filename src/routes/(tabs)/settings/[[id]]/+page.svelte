@@ -37,6 +37,7 @@
     <div class="field"><span>Note names<br><span class="small muted">The number is the octave: {sayNote(60)} is the middle one</span></span><Seg label="Note names" value={prefs.names} options={[['doremi', 'Do Re Mi'], ['cyr', 'До Ре Мі'], ['letters', 'C D E']] as const} onpick={(v: NameStyle) => (prefs.names = v)} /></div>
     <label class="field">Names on keys <select bind:value={prefs.labels}><option value="all">All white keys</option><option value="c">Only {say('C')}</option><option value="none">None</option></select></label>
     <div class="field"><span>Hands on the keyboard</span><HandStyle off /></div>
+    <label class="field"><span>Palm and wrist<br><span class="small muted">Off shows only the fingers</span></span><input type="checkbox" bind:checked={prefs.palm}></label>
     <label class="field">Clefs on the sheet <select bind:value={prefs.clef}><option value="auto">Automatic</option><option value="R">Treble only</option><option value="L">Bass only</option></select></label>
     <label class="field">Less motion <input type="checkbox" bind:checked={prefs.calm}></label>
     {#if nativeRotation()}<label class="field">Always landscape <input type="checkbox" checked={prefs.orient === 'landscape'} onchange={e => (prefs.orient = e.currentTarget.checked ? 'landscape' : 'auto')}></label>{/if}

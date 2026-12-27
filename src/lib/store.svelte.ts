@@ -30,7 +30,7 @@ export interface Prefs {
   labels: 'all' | 'c' | 'none';
   names: 'doremi' | 'cyr' | 'letters';           // see names.svelte.ts
   noteText: 'fing' | 'names' | 'none';
-  hands: boolean; handStyle: '2d' | '3d'; ribbon: boolean; sheetNums: boolean;
+  hands: boolean; handStyle: '2d' | '3d'; palm: boolean; ribbon: boolean; sheetNums: boolean;
   calm: boolean; clef: 'auto' | 'R' | 'L'; staff: boolean;
   inst: string; volume: number;
   micId: string; sens: number; lat: number; anyOct: boolean;
@@ -43,7 +43,7 @@ export interface Prefs {
 }
 const DEFAULTS: Prefs = {
   theme: 'dark', look: 2, view: 'falling', preview: 'piano', kb: 'fit', kbSize: 'full', labels: 'c', names: 'doremi', noteText: 'fing',
-  hands: true, handStyle: '2d', ribbon: true, sheetNums: true,
+  hands: true, handStyle: '2d', palm: false, ribbon: true, sheetNums: true,
   calm: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
   clef: 'auto', staff: true, inst: 'piano', volume: 100,
   micId: '', sens: 60, lat: 120, anyOct: false, midiIn: 'all', midiSound: false,

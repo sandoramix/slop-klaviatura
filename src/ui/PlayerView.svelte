@@ -248,6 +248,7 @@
     <Seg label="Help on screen" value={player.help} options={HELP} onpick={h => (player.help = h)} />
     <Seg label="View" value={prefs.view} options={[['falling', 'Falling notes'], ['sheet', 'Sheet'], ['both', 'Both'], ['page', 'Sheet only']] as const} onpick={v => (prefs.view = v)} />
     <div class="field"><span>Hands on the keyboard</span><HandStyle off /></div>
+    <label class="field">Palm and wrist <input type="checkbox" bind:checked={prefs.palm}></label>
     <label class="field">Hand position band <input type="checkbox" bind:checked={prefs.ribbon}></label>
     <label class="field">Finger numbers on the sheet <input type="checkbox" bind:checked={prefs.sheetNums}></label>
     <label class="field">Text on notes <select bind:value={prefs.noteText}><option value="fing">Fingers</option><option value="names">Note names</option><option value="none">Nothing</option></select></label>

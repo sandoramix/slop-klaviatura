@@ -44,7 +44,7 @@
   });
   const toggle = () => void listen.toggle(id, () => untrack(() => score));
 </script>
-<div class="pre"><div style:height="min(clamp(130px, 24vh, 230px), {6 * wide / shown}px)">
+<div class="pre"><div style:height="min({prefs.palm ? 'clamp(190px, 38vh, 360px), ' + 9.4 * wide / shown : 'clamp(130px, 24vh, 230px), ' + 6 * wide / shown}px)">
   <Piano bind:this={piano} bind:width={wide} /></div>
   <div class="bar"><PlayDot {id} label={score.title || 'the example'} size={52} onclick={toggle} /><NoteStrip {id} {score} /><span class="hs"><HandStyle /></span></div>
 </div>

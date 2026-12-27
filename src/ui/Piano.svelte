@@ -3,6 +3,7 @@
   import { drawKeys, keyAt, type KeysScene } from '../lib/draw/keys';
   import type { Keys3D } from '../lib/draw/keys3d';
   import { light } from '../lib/glow';
+  import { prefs } from '../lib/store.svelte';
   import { pianoTouch } from './touch';
 
   let { width = $bindable(900) }: { width?: number } = $props();
@@ -13,7 +14,7 @@
     return () => { off = true; k3?.dispose(); k3 = null; };
   });
   let box: HTMLElement;
-  export function draw(s: KeysScene, hands: boolean) { light(box, s.now ?? performance.now()); last = { s, hands }; if (k3) k3.draw(s, hands); else if (!solid) drawKeys(over, { ...s, hands: [] }, false); }
+  export function draw(s: KeysScene, hands: boolean) { light(box, s.now ?? performance.now()); last = { s, hands }; if (k3) k3.draw({ ...s, palm: prefs.palm }, hands); else if (!solid) drawKeys(over, { ...s, hands: [] }, false); }
   const hit = (x: number, y: number) => (k3 ? k3.keyAt(x, y) : last ? keyAt(over, last.s.cam, false, x, y) : null);
 </script>
 <div class="piano" bind:this={box}>
