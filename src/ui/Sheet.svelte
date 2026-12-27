@@ -7,26 +7,26 @@
   import type { Hand } from '../lib/util';
 
   /** max = use at most this many pixels, in whole lines; without it a live sheet fills its box */
-  interface Props { score: Score; version?: number; live?: boolean; scale?: number; fingers?: boolean; staves?: Hand[]; max?: number; onnote?: (n: Note) => void }
-  let { score, version = 0, live = false, scale = 0, fingers = false, staves, max = 0, onnote }: Props = $props();
+  interface Props { score: Score; version?: number; live?: boolean; scale?: number; fingers?: boolean; staves?: Hand[]; max?: number; onnote?: (n: Note) => void; paged?: boolean; zoom?: number; page?: number; pages?: number }
+  let { score, version = 0, live = false, scale = 0, fingers = false, staves, max = 0, onnote, paged = false, zoom = 1, page = $bindable(0), pages = $bindable(1) }: Props = $props();
 
   interface Plan { lines: [number, number][]; lay: Layout[]; s: number; row: number; rows: number; id: number }
   let box: HTMLDivElement, width = $state(0), boxH = $state(0), plan = $state.raw<Plan>({ lines: [], lay: [], s: 1, row: 0, rows: 1, id: 0 });
   let following = $state(true), failed = $state(false);
   let en: Engraver | null = null; const placed = new Map<number, Placed>();
   let lastCur: Note[] = [], cursor = $state.raw<{ line: number; x: number } | null>(null), states = new Map<Note, string>();
-  const room = $derived(live ? Math.round(max || boxH) : 0);
+  const room = $derived(live || paged ? Math.round(max || boxH) : 0);
 
   $effect(() => {
-    void version; const w = width - 22, H = room, sc = score, opt = { fingers, clef: prefs.clef, color: 'currentColor', staves };
-    if (w < 40 || (live && H < 40)) return;
+    void version; const w = width - 22, H = room, z = zoom, sc = score, opt = { fingers, clef: prefs.clef, color: 'currentColor', staves };
+    if (w < 40 || ((live || paged) && H < 40)) return;
     let gone = false;
     import('../lib/engrave').then(async m => {
       await m.fontsReady(); if (gone) return;
-      const e = new m.Engraver(sc, opt); let s = scale || (w < 520 ? 0.8 : w < 900 ? 0.95 : 1.1), lines: [number, number][] = [], lay: Layout[] = [], tall = 0;
+      const e = new m.Engraver(sc, opt); let s = (scale || (w < 520 ? 0.8 : w < 900 ? 0.95 : 1.1)) * z, lines: [number, number][] = [], lay: Layout[] = [], tall = 0;
       // both staves must be visible at once: when a line is taller than the box, draw everything smaller
-      for (let k = 0; k < 6; k++) { lines = e.lines(w / s - 12); lay = lines.map(r => e.layout(r)); tall = Math.max(...lay.map(l => l.height)) * s; if (!live || tall <= H || s <= 0.5) break; s = Math.max(0.5, s * Math.min(0.96, H / tall)); }
-      if (live && !max && lines.length > 1) {                              // a slightly smaller size is worth it when one more whole line then fits
+      for (let k = 0; k < 6; k++) { lines = e.lines(w / s - 12); lay = lines.map(r => e.layout(r)); tall = Math.max(...lay.map(l => l.height)) * s; if (!(live || paged) || tall <= H || s <= 0.5) break; s = Math.max(0.5, s * Math.min(0.96, H / tall)); }
+      if (((live && !max) || paged) && lines.length > 1) {                              // a slightly smaller size is worth it when one more whole line then fits
         const fit = (z: number) => { const ls = e.lines(w / z - 12); let t = 0, n = 0; for (const r of ls) { t += e.layout(r).height * z; if (t > H) break; n++; } return n === ls.length ? 99 : n; };
         let best = s, most = fit(s); for (const k of [0.92, 0.84, 0.77]) { const n = fit(s * k); if (n > most) { most = n; best = s * k; break; } }
         if (best !== s) { s = best; lines = e.lines(w / s - 12); lay = lines.map(r => e.layout(r)); tall = Math.max(...lay.map(l => l.height)) * s; }
@@ -38,6 +38,14 @@
     return () => { gone = true; };
   });
   const rowH = (i: number) => plan.row || plan.lay[i].height * plan.s;
+  // pages: the first line of each, filled with as many whole lines as the box holds
+  const breaks = $derived.by(() => {
+    const out = [0]; let used = 0;
+    if (paged) plan.lay.forEach((_, i) => { const h = rowH(i); if (used && used + h > boxH) { out.push(i); used = 0; } used += h; });
+    return out;
+  });
+  $effect(() => { pages = breaks.length; if (page > breaks.length - 1) page = breaks.length - 1; });
+  const off = (i: number) => paged && (i < breaks[page] || i >= (breaks[page + 1] ?? plan.lines.length));
   let view = $state(0);
   /** Half a line is no use (the left hand would be missing), so lines cut off at an edge fade away. */
   const whole = $derived.by(() => { let y = 0; return plan.lay.map((_, i) => { const a = y; y += rowH(i); return !live || y - a > boxH || (a >= view - 3 && y <= view + boxH + 3); }); });
@@ -85,12 +93,12 @@
   }
 </script>
 
-<div class={['sheet', { live, own: !!max }]} style:height={max ? plan.rows * plan.row + 'px' : undefined} bind:this={box} bind:clientWidth={width} bind:clientHeight={boxH} onscroll={() => (view = box.scrollTop)} onwheel={byHand} ontouchmove={byHand}>
+<div class={['sheet', { live, paged, own: !!max }]} style:height={max ? plan.rows * plan.row + 'px' : undefined} bind:this={box} bind:clientWidth={width} bind:clientHeight={boxH} onscroll={() => (view = box.scrollTop)} onwheel={byHand} ontouchmove={byHand}>
   {#if failed}<p class="fail">The sheet music could not be loaded. Check your connection and reload the page.</p>{/if}
   {#each plan.lines as r, i (plan.id + ':' + r[0])}
     {@const l = placeIn(i)}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class={['line', { tap: !!onnote, cut: !whole[i] }]} style:height="{rowH(i)}px" onclick={e => onnote && tap(e, i)}>
+    <div class={['line', { tap: !!onnote, cut: !whole[i], off: off(i) }]} style:height="{rowH(i)}px" onclick={e => onnote && tap(e, i)}>
       {#if cursor?.line === i}<i style:left="{cursor.x}px" style:top="{(l.top - 14) * plan.s}px" style:height="{(l.gap + 68) * plan.s}px"></i>{/if}
       <div use:line={i}></div>
     </div>
@@ -101,9 +109,10 @@
 
 <style>
   .sheet { color: var(--ink); width: 100%; }
-  .live { height: 100%; overflow: hidden auto; scroll-snap-type: y proximity; overscroll-behavior: contain; scrollbar-width: thin; }
+  .live { height: 100%; overflow: hidden auto; scroll-snap-type: y proximity; overscroll-behavior: contain; }
   .line { position: relative; margin-left: 16px; scroll-snap-align: start; } .own { scrollbar-width: none; } .cut { opacity: .06; }
   .tap { cursor: pointer; }
+  .paged { height: 100%; overflow: hidden; } .off { display: none; }
   i { position: absolute; width: 26px; margin-left: -13px; border-radius: 8px; background: var(--mark); opacity: .28; }
   .fail { padding: 16px; color: var(--muted); }
   .follow { position: absolute; right: 14px; bottom: 10px; z-index: 2; }

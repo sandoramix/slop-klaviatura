@@ -8,6 +8,8 @@
   import Dumbbell from '@lucide/svelte/icons/dumbbell';
   import GraduationCap from '@lucide/svelte/icons/graduation-cap';
   import Music from '@lucide/svelte/icons/music';
+  import PanelLeft from '@lucide/svelte/icons/panel-left';
+  import { prefs } from '#lib/store.svelte.ts';
   import Search from '@lucide/svelte/icons/search';
   import Settings from '@lucide/svelte/icons/settings';
   import { href, list } from '#lib/nav.ts';
@@ -20,12 +22,12 @@
   const at = $derived(page.route.id?.split('/')[2]);
   afterNavigate(({ to }) => { if (to?.route.id?.startsWith('/(tabs)/')) list.last = to.url.pathname; });
 </script>
-<div class="app">
+<div class={['app', { small: prefs.navSmall }]}>
   <aside>
     <Brand title="What is this?" />
     <button class="find" onclick={() => (quick.open = true)} aria-label="Quick menu"><Search size={18} /><span>Search</span><kbd>Ctrl K</kbd></button>
     <nav aria-label="Main">{#each NAV as [p, name, Icon] (p)}<a href={href(p)} aria-current={at === p ? 'page' : undefined}><Icon size={20} /><span>{name}</span></a>{/each}</nav>
-    <div class="foot"><InputButton /><a class="set" href={href('settings')} aria-current={at === 'settings' ? 'page' : undefined}><Settings size={20} /> Settings</a>
+    <div class="foot"><button class="fold plain" aria-pressed={prefs.navSmall} title={prefs.navSmall ? 'Widen the menu' : 'Narrow the menu'} onclick={() => (prefs.navSmall = !prefs.navSmall)}><PanelLeft size={20} /><span>Narrow menu</span></button><InputButton /><a class="set" href={href('settings')} aria-current={at === 'settings' ? 'page' : undefined}><Settings size={20} /> Settings</a>
       <p class="by small muted">Built by <a href={AUTHOR_URL} target="_blank" rel="noopener author">sandoramix</a></p></div>
   </aside>
   <main>{@render children()}</main>
@@ -38,9 +40,15 @@
   nav { display: grid; gap: 2px; flex: 1; align-content: start; }
   nav a, .set { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: var(--r); text-decoration: none; font-weight: 550; color: var(--muted); }
   nav a:hover, .set:hover { color: var(--ink); background: var(--soft); } nav a[aria-current], .set[aria-current] { color: var(--ink); background: var(--pick); } nav a[aria-current] :global(svg), .set[aria-current] :global(svg) { color: var(--right-ink); }
-  .foot { display: grid; gap: 6px; } .by { padding: 6px 10px 0; } .by a { color: var(--ink); }
+  .foot { display: grid; gap: 6px; } .fold { justify-content: flex-start; gap: 12px; padding: 0 10px; color: var(--muted); }
+  /* narrowed by hand, on a wide window; narrow windows do the same by themselves below */
+  @media (min-width: 1101px) {
+    .app.small { --side: 76px; } .small aside { padding-inline: 6px; } .small aside :global(.brand span), .small .by, .small .find span, .small .find kbd, .small .fold span, .small .foot :global(.t) { display: none; }
+    .small .find, .small .fold { justify-content: center; } .small aside :global(.brand) { justify-content: center; padding-inline: 0; }
+    .small nav a, .small .set { flex-direction: column; gap: 2px; font-size: .75rem; padding: 8px 2px; } .small .foot :global(button) { width: 100%; padding: 0; }
+  } .by { padding: 6px 10px 0; } .by a { color: var(--ink); }
   :global(.group) { font-size: .875rem; font-weight: 550; color: var(--muted); padding: 20px 12px 6px; }
-  @media (max-width: 1100px) { .app { --side: 76px; } aside :global(.brand span), .by, .find span, .find kbd { display: none; } .find { justify-content: center; } aside :global(.brand) { justify-content: center; padding-inline: 0; } nav a, .set { flex-direction: column; gap: 2px; font-size: .75rem; padding: 8px 2px; } aside { padding-inline: 6px; } .foot :global(button) { width: 100%; padding: 0; } .foot :global(.t) { display: none; } }
+  @media (max-width: 1100px) { .fold { display: none; } .app { --side: 76px; } aside :global(.brand span), .by, .find span, .find kbd { display: none; } .find { justify-content: center; } aside :global(.brand) { justify-content: center; padding-inline: 0; } nav a, .set { flex-direction: column; gap: 2px; font-size: .75rem; padding: 8px 2px; } aside { padding-inline: 6px; } .foot :global(button) { width: 100%; padding: 0; } .foot :global(.t) { display: none; } }
   @media (max-height: 480px) { aside :global(.brand), .find { display: none; } aside { padding-block: 6px; gap: 4px; overflow-y: auto; } nav a, .set { padding: 4px 2px; } .foot { gap: 2px; } }
   @media (max-width: 640px), (max-width: 860px) and (min-height: 481px) {
     .app { display: block; padding-bottom: calc(64px + env(safe-area-inset-bottom)); } aside :global(.brand), .foot, .find { display: none; }

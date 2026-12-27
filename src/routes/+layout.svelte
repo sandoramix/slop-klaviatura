@@ -16,13 +16,15 @@
   import { addPractice, importFiles, loadSongIndex, songAt } from '#lib/store.svelte.ts';
   import { checkForUpdate, inAndroidApp, installUpdate, update } from '#lib/updater.svelte.ts';
   import Quick from '#ui/Quick.svelte';
+  import Menu from '#ui/Menu.svelte';
+  import { menu } from '#lib/menu.svelte.ts';
   let { children }: { children: Snippet } = $props();
 
   initDevice(); initTyping(); void input.init(); void loadSongIndex();
   if (inAndroidApp()) setTimeout(checkForUpdate, 3000); else registerSW({ immediate: true });
   // caches left behind by the first version of the app
   if ('caches' in window) void caches.keys().then(ks => ks.filter(k => /^piano-practice-v\d+$/.test(k)).forEach(k => caches.delete(k)));
-  beforeNavigate(({ from, to }) => { if (from?.route.id !== to?.route.id) listen.stop(); });
+  beforeNavigate(({ from, to }) => { menu.at = null; if (from?.route.id !== to?.route.id) listen.stop(); });
 
   $effect(() => {
     const id = /^\/(songs|play)\/./.test(page.url.pathname) ? songAt(page.params.id ?? '') : undefined;
@@ -53,6 +55,7 @@
 {@render children()}
 
 <Quick />
+<Menu />
 {#if over}<div class="drop">Drop MusicXML or MIDI files to add them</div>{/if}
 {#if dropError}<div class="toast" role="alert"><span>{dropError}</span><button onclick={() => (dropError = '')}>Close</button></div>{/if}
 {#if update.tag && !update.hidden}

@@ -18,12 +18,14 @@
   import Preview from '../Preview.svelte';
   import Seg from '../Seg.svelte';
   import Sheet from '../Sheet.svelte';
+  import SheetFull from '../SheetFull.svelte';
+  import Maximize from '@lucide/svelte/icons/maximize';
   import Stars from '../Stars.svelte';
   import StudyPlan from '../StudyPlan.svelte';
   let { id, onremove }: { id: string; onremove?: () => void } = $props();
-  let score = $state.raw<Score | null>(null), error = $state('');
+  let score = $state.raw<Score | null>(null), error = $state(''), full = $state(false);
   const info = $derived(songInfo(id)), log = $derived(progress.songs[id]), units = $derived(unitsWith('songs', id)), mark = $derived(progress.marks[id]);
-  $effect(() => { const want = id; let gone = false; score = null; error = ''; openSong(want).then(s => { if (!gone) score = s; }, e => { if (!gone) error = e.message; }); return () => { gone = true; }; });
+  $effect(() => { const want = id; let gone = false; score = null; error = ''; full = false; openSong(want).then(s => { if (!gone) score = s; }, e => { if (!gone) error = e.message; }); return () => { gone = true; }; });
   const plans = $derived(score && { L: planHand(score, 'L'), R: planHand(score, 'R') });
   // each different movement once, hardest first
   const moves = $derived.by(() => {
@@ -34,12 +36,11 @@
   const facts = $derived(info ? [levelWord(levelOf(info)), fmtTime(info.sec), plural(info.notes, 'note')].join(', ') : '');
 </script>
 <Detail kicker={info?.credit} title={songTitle(id)} text={facts}>
-  {#snippet piano()}{#if score && prefs.preview === 'piano'}{#key score}<Preview {score} {id} />{/key}{:else if !score}<div class="wait">{error || 'Loading…'}</div>{/if}{/snippet}
-  {#if score}<section>
-    <div class="row"><Seg label="Show the song as" value={prefs.preview} options={[['piano', 'Piano'], ['sheet', 'Sheet music']] as const} onpick={v => (prefs.preview = v)} />
-      {#if prefs.preview === 'sheet'}<label class="row small"><input type="checkbox" bind:checked={prefs.sheetNums}> Finger numbers</label>{/if}</div>
-    {#if prefs.preview === 'sheet'}{#key score}<div class="panel paper"><Sheet {score} fingers={prefs.sheetNums} /></div>{/key}{/if}
-  </section>{/if}
+  {#snippet piano()}{#if score}
+    <div class="row as"><Seg label="Show the song as" value={prefs.preview} options={[['piano', 'Piano'], ['sheet', 'Sheet music']] as const} onpick={v => (prefs.preview = v)} />
+      {#if prefs.preview === 'sheet'}<label class="row small"><input type="checkbox" bind:checked={prefs.sheetNums}> Finger numbers</label>{/if}<button class="wide" onclick={() => (full = true)}><Maximize size={18} /> Full screen sheet</button></div>
+    {#key score}{#if prefs.preview === 'piano'}<Preview {score} {id} />{:else}<div class="paper"><Sheet {score} fingers={prefs.sheetNums} /></div>{/if}{/key}
+  {:else}<div class="wait">{error || 'Loading…'}</div>{/if}{/snippet}
   {#snippet actions()}<a class="btn go big" href={href('play', id)}><Play size={18} fill="currentColor" /> Practise this song</a>{#if log?.plays}<span class="row"><Stars n={log.stars} /><span class="small muted">{plural(log.plays, 'run')}{log.best ? `, best ${Math.round(log.best * 100)}%` : ''}</span></span>{/if}
     <button class="plain" aria-pressed={mark === 'fav'} onclick={() => markSong(id, 'fav')}><Star size={18} fill={mark === 'fav' ? 'currentColor' : 'none'} /> {mark === 'fav' ? 'In favourites' : 'Favourite'}</button>
     <button class="plain" onclick={() => markSong(id, 'hide')}>{#if mark === 'hide'}<Eye size={18} /> Show in lists again{:else}<EyeOff size={18} /> Hide from lists{/if}</button>
@@ -53,4 +54,5 @@
   {#if units.length}<Links {units} />{/if}
   {#if info?.url}<p class="small muted">Score: {info.by}. {info.license}. <a href={info.url} target="_blank" rel="noopener">Source</a></p>{/if}
 </Detail>
-<style>.wait { height: 260px; display: grid; place-items: center; color: var(--muted); padding: 20px; } li { display: grid; grid-template-columns: auto 12em 1fr; gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); } @media (max-width: 560px) { li { grid-template-columns: auto 1fr; } li .small { grid-column: 2; margin-top: -8px; } }</style>
+{#if full && score}<SheetFull {score} title={songTitle(id)} onclose={() => (full = false)} />{/if}
+<style>.wide { margin-left: auto; } .as { padding: 12px var(--pad) 0; } .paper { padding: 12px var(--pad) 16px; } .wait { height: 260px; display: grid; place-items: center; color: var(--muted); padding: 20px; } li { display: grid; grid-template-columns: auto 12em 1fr; gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); } @media (max-width: 560px) { li { grid-template-columns: auto 1fr; } li .small { grid-column: 2; margin-top: -8px; } }</style>

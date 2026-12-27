@@ -30,6 +30,7 @@
   import { byT, lb, plural } from '../lib/util';
   import { sayNote } from '../lib/names.svelte';
   import { quick, type Act } from '../lib/quick.svelte';
+  import { showMenu } from '../lib/menu.svelte';
   import Celebrate from './Celebrate.svelte';
   import Dialog from './Dialog.svelte';
   import HandStyle from './HandStyle.svelte';
@@ -113,6 +114,12 @@
     ...worst(trouble).slice(0, 3).map(b => ({ id: 'b' + b, name: `Practise trouble spot, bar ${b + 1}`, run: () => practiseBars(b - 1, b + 1) })),
     { id: 'moves', name: 'Hand moves in this piece', run: () => { movesOpen = true; } }, { id: 'opt', name: 'All options', run: () => { options = true; } },
   ];
+  // right click: the things wanted while playing, where the pointer is (the piano keys keep their long press)
+  function context(e: MouseEvent) {
+    if (test || (e.target as HTMLElement).closest('.piano, dialog, input, select')) return;
+    const want = ['play', 'again', 'loop', 'hear', 'L', 'LR', 'R', 'hfull', 'hnotes', 'hmemory', 'slow', 'fast', 'opt'], all = ACTS();
+    showMenu(e, want.flatMap(id => all.find(a => a.id === id) ?? []));
+  }
   $effect(() => { if (test) return; quick.acts = ACTS; return () => { quick.acts = () => []; }; });
   function key(e: KeyboardEvent) {
     if (document.querySelector('dialog[open]') || (e.target as HTMLElement).matches('input:not([type=range],[type=checkbox]), textarea, select')) return;
@@ -133,7 +140,8 @@
 
 <svelte:window onkeydown={key} />
 
-<div class="view lacquer">
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="view lacquer" oncontextmenu={context}>
   <header>
     <button class="icon plain" aria-label="Back" onclick={onback}><ArrowLeft size={22} /></button>
     <div class="title"><b>{title}</b><span class="small muted num">Bar {player.bar + 1} of {bars}{player.loops ? ` · loop ${player.loops + 1}` : ''}{limit ? ` · ${LIMIT_SHORT[limit.kind]}` : ''}</span></div>
@@ -142,7 +150,7 @@
     {#if device.canFullscreen}<button class="icon plain fs" aria-label={device.fullscreen ? 'Leave fullscreen' : 'Fullscreen'} onclick={toggleFullscreen}>{#if device.fullscreen}<Minimize size={20} />{:else}<Maximize size={20} />{/if}</button>{/if}</div>
   </header>
   {#if !test}
-    <canvas class="ov" bind:this={ov} title="Tap a bar to go there. Drag across bars to repeat only those." onpointerdown={e => { ov!.setPointerCapture(e.pointerId); drag = { from: ovBar(e), moved: false }; }}
+    <canvas class="ov" bind:this={ov} title="Tap a bar to go there. Drag across bars to repeat only those." onpointerdown={e => { if (e.button) return; ov!.setPointerCapture(e.pointerId); drag = { from: ovBar(e), moved: false }; }}
       onpointermove={ovMove} onpointerup={() => { if (drag?.moved) player.loop = true; else if (drag) player.seekBar(drag.from); drag = null; }} onpointercancel={() => (drag = null)}></canvas>
     <div class="scope small">
       <b class={{ set: player.loop || !player.wholeRange }} aria-live="polite">{scope}</b>

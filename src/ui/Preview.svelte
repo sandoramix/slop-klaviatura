@@ -44,10 +44,12 @@
   });
   const toggle = () => void listen.toggle(id, () => untrack(() => score));
 </script>
-<div class="pre"><div style:height="min({prefs.palm ? 'clamp(190px, 38vh, 360px), ' + 9.4 * wide / shown : 'clamp(130px, 24vh, 230px), ' + 6 * wide / shown}px)">
-  <Piano bind:this={piano} bind:width={wide} /></div>
+<div class="pre"><div class="board"><div class="case" style:height="min({prefs.palm ? 'clamp(190px, 38vh, 360px), ' + 9.4 * wide / shown : 'clamp(130px, 24vh, 230px), ' + 6 * wide / shown}px)">
+  <Piano bind:this={piano} bind:width={wide} /></div></div>
   <div class="bar"><PlayDot {id} label={score.title || 'the example'} size={52} onclick={toggle} /><NoteStrip {id} {score} /><span class="hs"><HandStyle /></span></div>
 </div>
-<style>.bar { display: flex; align-items: center; gap: 14px; padding: 12px var(--pad); background: var(--surface); border-block: 1px solid var(--line); }
+<style>.board { padding: 16px var(--pad); } .case { border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+  @media (max-width: 600px) { .board { padding: 10px 12px; } }
+  .bar { display: flex; align-items: center; gap: 14px; padding: 12px var(--pad); background: var(--surface); border-block: 1px solid var(--line); }
   @media (max-width: 600px) { .bar { gap: 10px; padding: 10px 14px; } .hs { display: none; } }
 </style>

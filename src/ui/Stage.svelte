@@ -79,7 +79,7 @@
   {/if}
   {#if !memory && view !== 'sheet' && view !== 'page'}
     <canvas class={['lane', { zoomed: prefs.kb !== 'fit' }]} bind:this={lane} aria-hidden="true"
-      onpointerdown={e => { from = { x: e.clientX, x0: cam.x0 }; lane!.setPointerCapture(e.pointerId); }} onpointermove={drag} onpointerup={lift} onpointercancel={() => (from = null)}></canvas>
+      onpointerdown={e => { if (e.button) return; from = { x: e.clientX, x0: cam.x0 }; lane!.setPointerCapture(e.pointerId); }} onpointermove={drag} onpointerup={lift} onpointercancel={() => (from = null)}></canvas>
   {/if}
   {#if view !== 'page'}<div class="keys" bind:clientHeight={keysH} style:max-height="{(withHands ? 5.5 : 5) * wide / shown}px"><Piano bind:this={keys} bind:width={wide} /></div>{/if}
 </div>

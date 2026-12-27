@@ -1,10 +1,11 @@
 <script lang="ts">
   // One line in any list of the app.
   import type { Snippet } from 'svelte';
-  interface Props { href: string; title: string; sub?: string; current?: boolean; done?: boolean; before?: Snippet; lead?: Snippet; end?: Snippet; after?: Snippet }
-  let { href, title, sub = '', current = false, done = false, before, lead, end, after }: Props = $props();
+  interface Props { href: string; title: string; sub?: string; current?: boolean; done?: boolean; before?: Snippet; lead?: Snippet; end?: Snippet; after?: Snippet; oncontext?: (e: MouseEvent) => void }
+  let { href, title, sub = '', current = false, done = false, before, lead, end, after, oncontext }: Props = $props();
 </script>
-<div class={{ current }}>{@render before?.()}<a {href} aria-current={current || undefined}>
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class={{ current }} oncontextmenu={oncontext}>{@render before?.()}<a {href} aria-current={current || undefined}>
   {#if lead}<span class={["lead num", { done }]}>{@render lead()}</span>{/if}
   <span class="tx"><b>{title}</b>{#if sub}<span class="small">{sub}</span>{/if}</span>
   {#if end}<span class="end small num">{@render end()}</span>{/if}

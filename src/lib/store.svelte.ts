@@ -25,6 +25,8 @@ export interface Prefs {
   theme: 'auto' | 'light' | 'dark'; look: number;   // look: which design the theme was chosen in
   view: 'falling' | 'sheet' | 'both' | 'page';    // page: the sheet alone, to read at a real piano
   preview: 'piano' | 'sheet';                      // what a song's page shows first
+  listWidth: number; navSmall: boolean;            // the frame as the user set it; a width of 0 is the usual one
+  sheetMode: 'scroll' | 'pages'; sheetZoom: number; // the sheet on the whole screen
   kb: 'fit' | 'zoom' | 'follow';
   kbSize: 'full' | 'small' | 'mini';
   labels: 'all' | 'c' | 'none';
@@ -45,7 +47,7 @@ const DEFAULTS: Prefs = {
   theme: 'dark', look: 2, view: 'falling', preview: 'piano', kb: 'fit', kbSize: 'full', labels: 'c', names: 'doremi', noteText: 'fing',
   hands: true, handStyle: '2d', palm: false, ribbon: true, sheetNums: true,
   calm: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
-  clef: 'auto', staff: true, inst: 'piano', volume: 100,
+  clef: 'auto', listWidth: 0, navSmall: false, sheetMode: 'scroll', sheetZoom: 1, staff: true, inst: 'piano', volume: 100,
   micId: '', sens: 60, lat: 120, anyOct: false, midiIn: 'all', midiSound: false,
   orient: 'auto', noRotate: false, goal: 15, site: '', section: 'classics', seen: false,
 };
