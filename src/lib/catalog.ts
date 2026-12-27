@@ -22,6 +22,8 @@ export const UNIT_LINKS: { drills: string[]; songs: string[] }[] = [
   { drills: ['scales', 'ear-intervals'], songs: ['b:When the Saints Go Marching In', 'b:Minuet in G (first part)'] },
   { drills: ['progressions', 'rhythm'], songs: ['b:Silent Night', 'b:Prelude in C (bars 1–19)', 'b:Für Elise (opening)'] },
   { drills: ['ear-melody', 'rhythm', 'free'], songs: ['b:Canon theme'] },
+  { drills: ['ear-melody', 'reading'], songs: ['b:Ode to Joy', 'b:Amazing Grace'] },
+  { drills: ['progressions', 'chords'], songs: ['b:Silent Night', 'b:Canon theme'] },
 ];
 export const drillById = (id: string) => DRILLS.find(d => d.id === id);
 export const unitsWith = (kind: 'drills' | 'songs', id: string) => UNIT_LINKS.flatMap((u, i) => (u[kind].includes(id) ? [i] : []));

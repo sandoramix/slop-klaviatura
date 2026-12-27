@@ -105,7 +105,7 @@ export class Keys3D {
     for (const a of [...this.solid.values(), ...this.flat.values(), ...this.ghost.values()]) a.group.visible = false;
     if (withHands) for (const h of s.hands) {
       const a = cast.get(h.hand); if (!a) continue;
-      a.group.visible = true; this.move(a, h.pose, dt); if (s.flat) { a.mat.color.set(C2.set(handColor(h.hand)).lerp(C.set('#ffffff'), 0.55)); a.mat.opacity = h.dim ? 0.2 : 0.9; a.line!.color.set('#101012'); a.line!.opacity = h.dim ? 0.3 : 0.9; }
+      a.group.visible = true; this.move(a, h.pose, dt); if (s.flat) { a.mat.color.set(C2.set(handColor(h.hand)).lerp(C.set('#ffffff'), 0.55)); a.mat.opacity = h.dim ? 0.15 : 0.5; a.line!.color.set('#101012'); a.line!.opacity = h.dim ? 0.3 : 0.9; }
       else { a.mat.transparent = !!h.dim; a.mat.opacity = h.dim ? 0.35 : 1; }
       const g = this.ghost.get(h.hand)!;
       if (h.next && !h.dim) { g.group.visible = true; this.move(g, h.next.pose); g.mat.color.set(handColor(h.hand)); g.mat.opacity = s.flat ? 0.1 : 0.1 + 0.22 * h.next.near; g.line!.color.set(handColor(h.hand)); g.line!.opacity = 0.35 + 0.6 * h.next.near; }
@@ -151,7 +151,17 @@ export class Keys3D {
     }
     if (!withHands) return;
     for (const h of s.hands) { const a = (s.flat ? this.flat : this.solid).get(h.hand); if (a?.group.visible) this.badges(g, h, a.rig, w); }
+    this.tabs(g, s, w);
     for (const h of s.hands) if (h.next && !h.dim && (Math.abs(h.next.move.keys) > 1 || h.next.move.kind !== 'shift')) this.arrow(g, h, W);   // for one key the outline says enough
+  }
+  /** The keys to press, marked again at their far end and above the hands, so no finger can hide them. */
+  private tabs(g: CanvasRenderingContext2D, s: KeysScene, w: number) {
+    for (const [m, mk] of s.marks) {
+      if (mk.kind !== 'target') continue;
+      const x = (keyX(m) * KEY - this.view.x0) * this.view.ppm, tw = w * (isBlack(m) ? 0.56 : 0.74);
+      g.beginPath(); g.roundRect(x - tw / 2, 7, tw, 18, 5); g.fillStyle = mk.color; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke();
+      if (mk.label) { g.fillStyle = T.onHand; g.font = `800 ${clamp(tw * 0.62, 9, 14)}px ${T.font}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(mk.label, x, 16.5); }
+    }
   }
   private badges(g: CanvasRenderingContext2D, h: HandView, rig: HandRig, w: number) {
     const r = clamp(w * 0.27, 7, 13);
@@ -171,7 +181,7 @@ export class Keys3D {
       const path = () => { g.beginPath(); g.moveTo(from, y); g.quadraticCurveTo(cx, y - bend * 2, to, y); g.moveTo(to - a * Math.cos(ang - 0.55), y - a * Math.sin(ang - 0.55)); g.lineTo(to, y); g.lineTo(to - a * Math.cos(ang + 0.55), y - a * Math.sin(ang + 0.55)); };
       path(); g.strokeStyle = 'rgb(0 0 0 / .55)'; g.lineWidth = 7; g.stroke(); path(); g.strokeStyle = col; g.lineWidth = 3.5; g.stroke();
     }
-    pill(g, describeMove(move), (from + to) / 2, Math.max(14, y - bend - 12), W, col, T.onHand, 13); g.globalAlpha = 1;
+    pill(g, describeMove(move), (from + to) / 2, Math.max(40, y - bend - 12), W, col, T.onHand, 13); g.globalAlpha = 1;
   }
 
   /** Which key is at this point of the canvas. */

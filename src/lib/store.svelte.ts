@@ -21,7 +21,8 @@ function write(key: string, v: unknown): boolean {
 // ---------- settings ----------
 export interface Prefs {
   theme: 'auto' | 'light' | 'dark'; look: number;   // look: which design the theme was chosen in
-  view: 'falling' | 'sheet' | 'both';
+  view: 'falling' | 'sheet' | 'both' | 'page';    // page: the sheet alone, to read at a real piano
+  preview: 'piano' | 'sheet';                      // what a song's page shows first
   kb: 'fit' | 'zoom' | 'follow';
   kbSize: 'full' | 'small' | 'mini';
   labels: 'all' | 'c' | 'none';
@@ -39,7 +40,7 @@ export interface Prefs {
   seen: boolean;                                 // has been past the landing page
 }
 const DEFAULTS: Prefs = {
-  theme: 'dark', look: 2, view: 'falling', kb: 'fit', kbSize: 'full', labels: 'c', names: 'doremi', noteText: 'fing',
+  theme: 'dark', look: 2, view: 'falling', preview: 'piano', kb: 'fit', kbSize: 'full', labels: 'c', names: 'doremi', noteText: 'fing',
   hands: true, handStyle: '2d', ribbon: true, sheetNums: true,
   calm: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
   clef: 'auto', staff: true, inst: 'piano', volume: 100,
@@ -60,8 +61,9 @@ export interface Progress {
   days: Record<string, Day>; lessons: Record<string, LessonLog>; songs: Record<string, SongLog>;
   drills: Record<string, DrillLog>; sight: { level: number; hist: { at: number; level: number; acc: number }[] };
   done: { day: string; ids: string[] };         // today's session: finished items
+  study: Record<string, string[]>;              // per song: passed steps of its study plan
 }
-const emptyProgress = (): Progress => ({ days: {}, lessons: {}, songs: {}, drills: {}, sight: { level: 1, hist: [] }, done: { day: '', ids: [] } });
+const emptyProgress = (): Progress => ({ days: {}, lessons: {}, songs: {}, drills: {}, sight: { level: 1, hist: [] }, done: { day: '', ids: [] }, study: {} });
 export const progress = $state<Progress>({ ...emptyProgress(), ...read<Partial<Progress>>(PROG_KEY, {}) });
 
 $effect.root(() => {
@@ -72,7 +74,8 @@ $effect.root(() => {
 export const dayKey = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const daysAgo = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return dayKey(d); };
-const today = (): Day => (progress.days[dayKey()] ??= { sec: 0, notes: 0 });
+// read back after ??=: the assignment itself hands out the plain object, and changes to that are never seen or saved
+const today = (): Day => { const k = dayKey(); progress.days[k] ??= { sec: 0, notes: 0 }; return progress.days[k]; };
 
 /** Time counts only while something is happening: see the ticker in App.svelte. */
 export function addPractice(sec: number, notes: number) { const d = today(); d.sec += sec; d.notes += notes; }
@@ -95,7 +98,8 @@ export const lessonDone = (id: string) => !!progress.lessons[id];
 
 export interface RunResult { stars: number; acc: number; speed: number; errs: Record<number, number>; whole: boolean; timed: boolean }
 export function recordRun(id: string, r: RunResult) {
-  const s = (progress.songs[id] ??= { stars: 0, best: 0, speed: 0, plays: 0, last: 0, errs: {} });
+  progress.songs[id] ??= { stars: 0, best: 0, speed: 0, plays: 0, last: 0, errs: {} };
+  const s = progress.songs[id];
   s.plays++; s.last = Date.now();
   if (r.whole) {
     if (r.stars > s.stars) s.stars = r.stars;
@@ -107,8 +111,10 @@ export function recordRun(id: string, r: RunResult) {
     if (v < 0.3) delete s.errs[bar]; else s.errs[bar] = +v.toFixed(2);
   }
 }
+export function passStep(id: string, key: string) { progress.study[id] ??= []; if (!progress.study[id].includes(key)) progress.study[id].push(key); }
 export function logDrill(key: string, ok: boolean, ms: number) {
-  const d = (progress.drills[key] ??= { n: 0, ok: 0, ms: 0, last: 0 });
+  progress.drills[key] ??= { n: 0, ok: 0, ms: 0, last: 0 };
+  const d = progress.drills[key];
   // moving averages, so old mistakes stop counting once you have learned it
   const w = Math.max(0.15, 1 / (d.n + 1));
   d.ok = d.ok * (1 - w) + (ok ? w : 0); d.ms = d.ms * (1 - w) + Math.min(ms, 15000) * w; d.n++; d.last = Date.now();
@@ -225,7 +231,7 @@ export function saveSong(sc: Score): string {
   if (!write(LIB_KEY, $state.snapshot(songs.mine))) { delete songs.mine[sc.title]; throw new Error('Browser storage is full. Remove a song you no longer need, then import again.'); }
   prefs.section = 'mine'; nameSongs(); return 'l:' + sc.title;
 }
-export function removeSong(id: string) { delete songs.mine[id.slice(2)]; delete progress.songs[id]; write(LIB_KEY, $state.snapshot(songs.mine)); nameSongs(); }
+export function removeSong(id: string) { delete songs.mine[id.slice(2)]; delete progress.songs[id]; delete progress.study[id]; write(LIB_KEY, $state.snapshot(songs.mine)); nameSongs(); }
 export async function importFile(file: File, taken?: Set<string>): Promise<string> {
   const buf = new Uint8Array(await file.arrayBuffer());
   let sc: Score;
@@ -256,7 +262,7 @@ export interface Wipe { progress: boolean; songs: boolean; prefs: boolean }
 export function resetSaves(w: Wipe) {
   if (w.progress) Object.assign(progress, emptyProgress());
   if (w.songs) {
-    for (const k of Object.keys(songs.mine)) { delete songs.mine[k]; delete progress.songs['l:' + k]; }
+    for (const k of Object.keys(songs.mine)) { delete songs.mine[k]; delete progress.songs['l:' + k]; delete progress.study['l:' + k]; }
     write(LIB_KEY, {}); prefs.site = ''; void forgetRemote().then(loadSongIndex);
   }
   if (w.prefs) { Object.assign(prefs, DEFAULTS); handSettings.staffOrder = prefs.staff; }

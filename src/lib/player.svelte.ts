@@ -4,6 +4,7 @@ import { click, ctx, tone, touch } from './audio';
 import { fingerAll } from './fingering';
 import { planHand, type HandPlan } from './hands';
 import { input, type Source } from './input.svelte';
+import type { Help } from './study';
 import { barAt, resolveHands, simplify, unpack, pack, type Level, type Note, type Score, type TrackHand, type TrackMode } from './score';
 import { prefs } from './store.svelte';
 import { byT, clamp, GROUP, lb, type Hand } from './util';
@@ -32,6 +33,7 @@ class Player {
   otherPick = $state<Exclude<Role, 'play'>>('show');
   octShift = $state(0);
   level = $state<Level>('full');
+  help = $state<Help>('full');          // how much the screen gives away
   bar = $state(0); stepNo = $state(0); stepCount = $state(0); loops = $state(0);
   waiting = $state(false);
   feedback = $state.raw<{ text: string; kind: 'good' | 'early' | 'late' | 'bad' | 'info' } | null>(null);
@@ -66,7 +68,7 @@ class Player {
   /** sc must already have hands and fingers (fingerAll). */
   load(sc: Score, songId = '') {
     this.running = false; input.deaf = false;
-    this.full = sc; this.songId = songId; this.level = 'full'; this.octShift = 0; this.loops = 0; this.result = null; this.onFinish = null;
+    this.full = sc; this.songId = songId; this.level = 'full'; this.help = 'full'; this.octShift = 0; this.loops = 0; this.result = null; this.onFinish = null;
     this.handPick = 'both'; this.speed = 1; this.loop = false; this.ramp = false;
     this.use(sc);
   }

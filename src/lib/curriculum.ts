@@ -1,10 +1,11 @@
 // The course. Each lesson is a few short steps: read one idea, do it, move on.
 import type { MusicSpec } from './score';
+import type { Help } from './study';
 
 export type LessonStep =
   | { k: 'say'; h: string; p: string[]; keys?: string; music?: MusicSpec }              // keys: "C4/R1 E4/R3" = note / hand + finger
   | { k: 'find'; h: string; ask: string[]; exact?: boolean }                            // play these notes, one after the other
-  | { k: 'play'; h: string; tip: string; music: MusicSpec; timed?: boolean }            // wait mode, or in time
+  | { k: 'play'; h: string; tip: string; music: MusicSpec; timed?: boolean; help?: Help }   // wait mode, or in time; help: what stays on screen
   | { k: 'quiz'; q: string; a: string[]; ok: number; why: string; music?: MusicSpec };
 export interface Lesson { id: string; title: string; goal: string; min: number; steps: LessonStep[] }
 export interface Unit { title: string; about: string; lessons: Lesson[] }
@@ -195,6 +196,33 @@ export const COURSE: Unit[] = [
       { k: 'say', h: 'Notes that cannot clash', p: ['Over chords in {C}, use {C} {D} {E} {G} {A}. This is the major pentatonic scale.', 'Take a short idea of three or four notes. Repeat it. Change the ending. Leave gaps.'], keys: 'C4/R1 D4/R2 E4/R3 G4/R4 A4/R5' },
       { k: 'play', h: 'A sample to steal', tip: 'Then loop the left hand and write your own.', music: { bpm: 72, key: 0, R: 'E4:q G4 A4:h | G4:q E4 D4:h | E4:q G4 A4 C5 | A4 G4 E4:h', L: 'C3+G3:w | G2+D3 | A2+E3 | F2+C3' } },
       { k: 'say', h: 'Carry on', p: ['Open Exercises → Free play. Choose {C} pentatonic to light up the safe keys, start the metronome and record yourself.'] },
+    ] },
+  ] },
+  { title: 'Learn it, not follow it', about: 'Keep a piece in your head and hands, with less help from the screen.', lessons: [
+    { id: 'recall', title: 'Play from memory', goal: 'Stop copying the screen', min: 6, steps: [
+      { k: 'say', h: 'Why following is not learning', p: ['When every key lights up, your eyes do the work and your memory rests. It feels good and little of it stays.', 'Play two bars with help, then take the help away. The effort of remembering is what makes it stick.', 'Not looking at your hands is a good habit. Keep it. Change what the screen tells you, not where you look.'] },
+      { k: 'play', h: 'With everything shown', tip: 'Say the names as you play. Notice the shape: up in skips, down in steps.', music: { R: 'A4/1 C5/3 E5/5 D5/4 | C5/3 B4/2 A4:h/1', key: 0 } },
+      { k: 'play', h: 'Notes only', tip: 'No lit keys now. Find each one yourself.', help: 'notes', music: { R: 'A4/1 C5/3 E5/5 D5/4 | C5/3 B4/2 A4:h/1', key: 0 } },
+      { k: 'play', h: 'From memory', tip: 'Hear it in your head first, then play. A wrong key is useful: it shows what you do not know yet.', help: 'memory', music: { R: 'A4/1 C5/3 E5/5 D5/4 | C5/3 B4/2 A4:h/1', key: 0 } },
+      { k: 'quiz', q: 'You can play a phrase while the keys light up, but not without. Do you know it?', a: ['Yes', 'Not yet'], ok: 1, why: 'You know how to follow it. The test is playing it with nothing shown, and again tomorrow.' },
+    ] },
+    { id: 'patterns', title: 'See groups, not notes', goal: 'Remember four notes as one thing', min: 6, steps: [
+      { k: 'say', h: 'Chunks', p: ['Nobody remembers thirty single notes. They remember four things: a chord, a scale run, a repeat, a repeat one step lower.', 'Before you play, find what comes back. Learn it once.'], music: { R: 'E5 C5 A4:h | D5 B4 G4:h | E5 C5 A4:h', key: 0 } },
+      { k: 'play', h: 'The same shape twice', tip: 'Bar 2 is bar 1 one step lower. Move the whole hand, keep the fingers.', music: { R: 'E5/5 C5/3 A4:h/1 | D5/5 B4/3 G4:h/1 | E5/5 C5/3 A4:h/1', key: 0 } },
+      { k: 'play', h: 'From memory', tip: 'Think: shape, lower, shape.', help: 'memory', music: { R: 'E5/5 C5/3 A4:h/1 | D5/5 B4/3 G4:h/1 | E5/5 C5/3 A4:h/1', key: 0 } },
+    ] },
+  ] },
+  { title: 'A left hand that carries a song', about: 'Bass and chords for folk tunes, waltzes and polkas.', lessons: [
+    { id: 'oompah', title: 'Bass, then chord', goal: 'Little finger for the bass only', min: 6, steps: [
+      { k: 'say', h: 'Keep the hand still', p: ['The little finger takes the bass note. The chord next to it takes 4 2 1, so the little finger stays near the bass and the hand hardly travels.', 'Play the chord with 5 3 1 and the whole hand has to move there and back, every beat.'], keys: 'A2/L5 E3/L4 A3/L2 C4/L1' },
+      { k: 'play', h: '{Am} and {Dm}', tip: 'Bass with 5, chord with 4 2 1. Low bass, then the other bass.', music: { key: 0, L: 'A2/5 E3+A3+C4/4,2,1 E2/5 E3+A3+C4/4,2,1 | D3/5 F3+A3+D4/4,2,1 A2/5 F3+A3+D4/4,2,1 | A2/5 E3+A3+C4/4,2,1 E2/5 E3+A3+C4/4,2,1' } },
+      { k: 'play', h: 'In time', tip: 'The chords are short and light, the bass is deeper and a little stronger.', timed: true, music: { bpm: 66, key: 0, L: 'A2/5 E3+A3+C4/4,2,1 E2/5 E3+A3+C4/4,2,1 | D3/5 F3+A3+D4/4,2,1 A2/5 F3+A3+D4/4,2,1 | A2/5 E3+A3+C4/4,2,1 E2/5 E3+A3+C4/4,2,1' } },
+      { k: 'play', h: 'From memory', tip: 'Feel the two chord shapes instead of looking for them.', help: 'memory', music: { key: 0, L: 'A2/5 E3+A3+C4/4,2,1 E2/5 E3+A3+C4/4,2,1 | D3/5 F3+A3+D4/4,2,1 A2/5 F3+A3+D4/4,2,1 | A2/5 E3+A3+C4/4,2,1 E2/5 E3+A3+C4/4,2,1' } },
+    ] },
+    { id: 'voicing', title: 'Let the tune sing', goal: 'One hand loud, one soft', min: 5, steps: [
+      { k: 'say', h: 'Two volumes at once', p: ['The tune should be heard over the accompaniment. Let the right arm rest its weight into the keys, and keep the left fingers close to theirs.', 'Practise it oddly on purpose: left hand only touching the keys without sounding, right hand playing fully. Then let the left hand just speak.'] },
+      { k: 'play', h: 'Tune over chords', tip: 'Right hand strong, left hand a whisper.', music: { bpm: 66, key: 0, R: 'E5/5 B4/2 C5/3 D5/4 | C5/3 B4/2 A4:h/1', L: 'A2/5 E3+A3+C4/4,2,1 E2/5 E3+A3+C4/4,2,1 | A2/5 E3+A3+C4/4,2,1 A2:h/5' } },
+      { k: 'play', h: 'Without the key lights', tip: 'Listen to yourself: can you still hear the tune clearly?', help: 'notes', music: { bpm: 66, key: 0, R: 'E5/5 B4/2 C5/3 D5/4 | C5/3 B4/2 A4:h/1', L: 'A2/5 E3+A3+C4/4,2,1 E2/5 E3+A3+C4/4,2,1 | A2/5 E3+A3+C4/4,2,1 A2:h/5' } },
     ] },
   ] },
 ];

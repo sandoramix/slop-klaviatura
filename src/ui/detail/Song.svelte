@@ -7,13 +7,16 @@
   import { href } from '../../lib/nav';
   import { limitsOf } from '../../lib/playable';
   import { barAt, type Score } from '../../lib/score';
-  import { levelOf, levelWord, openSong, progress, songInfo } from '../../lib/store.svelte';
+  import { levelOf, levelWord, openSong, prefs, progress, songInfo } from '../../lib/store.svelte';
   import { fmtTime, plural } from '../../lib/util';
   import Detail from '../Detail.svelte';
   import Limits from '../Limits.svelte';
   import Links from '../Links.svelte';
   import Preview from '../Preview.svelte';
+  import Seg from '../Seg.svelte';
+  import Sheet from '../Sheet.svelte';
   import Stars from '../Stars.svelte';
+  import StudyPlan from '../StudyPlan.svelte';
   let { id, onremove }: { id: string; onremove?: () => void } = $props();
   let score = $state.raw<Score | null>(null), error = $state('');
   const info = $derived(songInfo(id)), log = $derived(progress.songs[id]), units = $derived(unitsWith('songs', id));
@@ -28,9 +31,15 @@
   const facts = $derived(info ? [levelWord(levelOf(info)), fmtTime(info.sec), plural(info.notes, 'note')].join(', ') : '');
 </script>
 <Detail kicker={info?.credit} title={songTitle(id)} text={facts}>
-  {#snippet piano()}{#if score}{#key score}<Preview {score} {id} />{/key}{:else}<div class="wait">{error || 'Loading…'}</div>{/if}{/snippet}
+  {#snippet piano()}{#if score && prefs.preview === 'piano'}{#key score}<Preview {score} {id} />{/key}{:else if !score}<div class="wait">{error || 'Loading…'}</div>{/if}{/snippet}
+  {#if score}<section>
+    <div class="row"><Seg label="Show the song as" value={prefs.preview} options={[['piano', 'Piano'], ['sheet', 'Sheet music']] as const} onpick={v => (prefs.preview = v)} />
+      {#if prefs.preview === 'sheet'}<label class="row small"><input type="checkbox" bind:checked={prefs.sheetNums}> Finger numbers</label>{/if}</div>
+    {#if prefs.preview === 'sheet'}{#key score}<div class="panel paper"><Sheet {score} fingers={prefs.sheetNums} /></div>{/key}{/if}
+  </section>{/if}
   {#snippet actions()}<a class="btn go big" href={href('play', id)}><Play size={18} fill="currentColor" /> Practise this song</a>{#if log?.plays}<span class="row"><Stars n={log.stars} /><span class="small muted">{plural(log.plays, 'run')}{log.best ? `, best ${Math.round(log.best * 100)}%` : ''}</span></span>{/if}
     {#if onremove}<button class="plain" onclick={onremove}><Trash size={18} /> Remove</button>{/if}{/snippet}
+  {#if score}{#key score}<StudyPlan {id} {score} />{/key}{/if}
   {#if score}<section><h2>Hand moves to learn</h2>
     {#if moves.length}<ul>{#each moves.slice(0, 5) as m, i (i)}<li><span class="dot {m.hand}"></span><span>{describeMove(m)}</span><span class="small muted">{m.hand === 'R' ? 'Right' : 'Left'} hand, bar {barAt(score, m.t) + 1}: {sayNote(m.from.midi)} with {m.from.f}, then {sayNote(m.to.midi)} with {m.to.f}</span></li>{/each}</ul>
       {#if moves.length > 5}<p class="small muted">And {moves.length - 5} more. Open Moves while practising to loop any of them.</p>{/if}

@@ -45,6 +45,7 @@
   const trouble = $derived(progress.songs[player.songId]?.errs ?? {});
   const bars = $derived(player.score?.measures.length ?? 1), parts = $derived(player.score ? partsOf(player.score.measures) : []);
   const part = $derived(player.wholeRange ? 'all' : parts.some(([a, b]) => a === player.rangeA && b === player.rangeB) ? player.rangeA + ':' + player.rangeB : 'custom');
+  const HELP = [['full', 'Everything'], ['notes', 'No key lights'], ['memory', 'From memory']] as const;
   const MODES: [Mode, string, string][] = [
     ['wait', 'Wait for me', 'The music stops until you play the right keys.'], ['along', 'In time', 'The music keeps going. You are graded on notes and timing.'],
     ['free', 'No rhythm', 'Notes are lined up one after the other. Take all the time you need.'], ['demo', 'Listen', 'The app plays it. Watch the hands.'],
@@ -66,6 +67,13 @@
   function ovMove(e: PointerEvent) { if (!drag) return; const b = ovBar(e); if (b !== drag.from) drag.moved = true; if (drag.moved) player.setRange(Math.min(b, drag.from), Math.max(b, drag.from)); }
 
   const worst = (errs: Record<string | number, number>) => Object.entries(errs).filter(([, v]) => v >= 0.5).sort((a, b) => b[1] - a[1]).map(([b]) => +b);
+  // what Play will do, in words: the strip alone does not say
+  const scope = $derived.by(() => {
+    const a = player.rangeA + 1, b = player.rangeB + 1, which = a === b ? `bar ${a}` : `bars ${a} to ${b}`;
+    const what = player.wholeRange ? (player.loop ? 'Repeating the whole piece' : 'Whole piece') : player.loop ? `Repeating ${which}` : `Only ${which}, once`;
+    return [what, player.handPick === 'L' ? 'left hand' : player.handPick === 'R' ? 'right hand' : ''].filter(Boolean).join(', ');
+  });
+  const wholePiece = () => { const b = player.bar; player.loop = false; player.setRange(0, bars - 1); player.seekBar(b); };
   function practiseBars(a: number, b: number, speed?: number) {
     player.result = null; player.setMode('wait'); player.loop = true; if (speed) player.speed = speed;
     player.setRange(Math.max(0, a), Math.min(bars - 1, b)); options = movesOpen = false; player.toggle();
@@ -85,7 +93,7 @@
     const i = lb(player.steps, m.from.t - 1e-3, byT); player.seek(Math.max(player.startPtr, i - 1));
   }
   // ---------- quick actions: one press, no dialog, and you keep your place ----------
-  const VIEWS = [['falling', 'Notes'], ['sheet', 'Sheet'], ['both', 'Both']] as const;
+  const VIEWS = [['falling', 'Notes'], ['sheet', 'Sheet'], ['both', 'Both'], ['page', 'Page']] as const;
   const faster = (d: number) => { player.speed = Math.min(1.5, Math.max(0.2, Math.round((player.speed + d) * 20) / 20)); };
   const ACTS = (): Act[] => [
     { id: 'play', name: player.mode === 'free' ? 'Restart' : player.running ? 'Pause' : 'Play', key: 'Space', run: () => player.toggle() },
@@ -96,9 +104,10 @@
     { id: 'LR', name: 'Both hands', key: '2', on: player.handPick === 'both', run: () => player.setHands('both') },
     { id: 'R', name: 'Right hand only', key: '3', on: player.handPick === 'R', run: () => player.setHands('R') },
     { id: 'slow', name: 'Slower', key: '-', run: () => faster(-0.05) }, { id: 'fast', name: 'Faster', key: '+', run: () => faster(0.05) }, { id: 'norm', name: 'Normal speed', key: '0', on: player.speed === 1, run: () => { player.speed = 1; } },
-    ...VIEWS.map(([v, t], i) => ({ id: 'v' + v, name: `View: ${t.toLowerCase()}`, key: String(4 + i), on: prefs.view === v, run: () => { prefs.view = v; } })),
+    ...VIEWS.map(([v, t], i) => ({ id: 'v' + v, name: `View: ${t.toLowerCase()}`, key: ['4', '5', '6', 'p'][i], on: prefs.view === v, run: () => { prefs.view = v; } })),
     { id: 'nums', name: 'Finger numbers on the sheet', key: '7', on: prefs.sheetNums, run: () => { prefs.sheetNums = !prefs.sheetNums; } },
     { id: 'hands', name: 'Hands on the keyboard', key: '8', on: prefs.hands, run: () => { prefs.hands = !prefs.hands; } },
+    ...HELP.map(([h, t]) => ({ id: 'h' + h, name: `Help: ${t.toLowerCase()}`, on: player.help === h, run: () => { player.help = h; } })),
     { id: 'metro', name: 'Metronome', key: '9', on: player.metro, run: () => { player.metro = !player.metro; } },
     ...MODES.map(([m, t]) => ({ id: 'm' + m, name: `Mode: ${t.toLowerCase()}`, on: player.mode === m, run: () => player.setMode(m) })),
     ...worst(trouble).slice(0, 3).map(b => ({ id: 'b' + b, name: `Practise trouble spot, bar ${b + 1}`, run: () => practiseBars(b - 1, b + 1) })),
@@ -133,13 +142,20 @@
     {#if device.canFullscreen}<button class="icon plain fs" aria-label={device.fullscreen ? 'Leave fullscreen' : 'Fullscreen'} onclick={toggleFullscreen}>{#if device.fullscreen}<Minimize size={20} />{:else}<Maximize size={20} />{/if}</button>{/if}</div>
   </header>
   {#if !test}
-    <canvas class="ov" bind:this={ov} title="Tap a bar to go there. Drag across bars to practise only those." onpointerdown={e => { ov!.setPointerCapture(e.pointerId); drag = { from: ovBar(e), moved: false }; }}
-      onpointermove={ovMove} onpointerup={() => { if (drag && !drag.moved) player.seekBar(drag.from); drag = null; }} onpointercancel={() => (drag = null)}></canvas>
+    <canvas class="ov" bind:this={ov} title="Tap a bar to go there. Drag across bars to repeat only those." onpointerdown={e => { ov!.setPointerCapture(e.pointerId); drag = { from: ovBar(e), moved: false }; }}
+      onpointermove={ovMove} onpointerup={() => { if (drag?.moved) player.loop = true; else if (drag) player.seekBar(drag.from); drag = null; }} onpointercancel={() => (drag = null)}></canvas>
+    <div class="scope small">
+      <b class={{ set: player.loop || !player.wholeRange }} aria-live="polite">{scope}</b>
+      <span class="muted hint">Tap a bar to jump, drag across bars to repeat them</span>
+      {#if !player.wholeRange}<button onclick={wholePiece}>Whole piece</button>{/if}
+      <button class={{ on: player.loop }} aria-pressed={player.loop} onclick={() => player.loopHere()}><Repeat size={14} /> {player.loop ? 'Stop repeating' : player.wholeRange ? 'Repeat this bar' : 'Repeat'}</button>
+    </div>
   {/if}
 
   <div class="mid">
-    <span class="fb {player.feedback?.kind ?? ''}" aria-live="off">{player.feedback?.text ?? (player.waiting && !test ? 'Play the lit keys' : '')}</span>
+    <span class="fb {player.feedback?.kind ?? ''}" aria-live="off">{player.feedback?.text ?? (player.waiting && !test && prefs.view !== 'page' ? (player.help === 'full' ? 'Play the lit keys' : 'Your turn') : '')}</span>
     <Stage view={test ? 'sheet' : prefs.view} blind={test} />
+    {#if player.help !== 'full'}<button class="show" onclick={() => (player.help = 'full')}>Show help</button>{/if}
     {#if player.result && !player.loop}
       {@const r = player.result}{@const bad = worst(r.errs)}
       {#if r.stars >= 2}<Celebrate />{/if}
@@ -168,7 +184,7 @@
     {#if !test}<div class="left">
       <div class="step" role="group" aria-label="Speed"><button class="icon plain" aria-label="Slower" title="Slower (-)" onclick={() => faster(-0.05)}><Minus size={18} /></button><button class="plain num" title="Back to normal speed (0)" onclick={() => (player.speed = 1)}>{Math.round(player.speed * 100)}%</button><button class="icon plain" aria-label="Faster" title="Faster (+)" onclick={() => faster(0.05)}><Plus size={18} /></button></div>
       <Seg label="Hands to practise" value={player.handPick} options={[['L', 'Left'], ['both', 'Both'], ['R', 'Right']] as const} onpick={h => player.setHands(h)} />
-      <button class="icon cyc" aria-label="Change the view" onclick={() => { prefs.view = VIEWS[(VIEWS.findIndex(v => v[0] === prefs.view) + 1) % 3][0]; }}><Layers size={20} /></button>
+      <button class="icon cyc" aria-label="Change the view" onclick={() => { prefs.view = VIEWS[(VIEWS.findIndex(v => v[0] === prefs.view) + 1) % VIEWS.length][0]; }}><Layers size={20} /></button>
     </div>{/if}
     <div class="transport">
       {#if !test}
@@ -228,7 +244,9 @@
   </section>
   <section class="panel stack">
     <h3>View</h3>
-    <Seg label="View" value={prefs.view} options={[['falling', 'Falling notes'], ['sheet', 'Sheet'], ['both', 'Both']] as const} onpick={v => (prefs.view = v)} />
+    <div class="field"><span>Help on screen<br><span class="small muted">Take it away once the notes are easy, or you only learn to follow</span></span></div>
+    <Seg label="Help on screen" value={player.help} options={HELP} onpick={h => (player.help = h)} />
+    <Seg label="View" value={prefs.view} options={[['falling', 'Falling notes'], ['sheet', 'Sheet'], ['both', 'Both'], ['page', 'Sheet only']] as const} onpick={v => (prefs.view = v)} />
     <div class="field"><span>Hands on the keyboard</span><HandStyle off /></div>
     <label class="field">Hand position band <input type="checkbox" bind:checked={prefs.ribbon}></label>
     <label class="field">Finger numbers on the sheet <input type="checkbox" bind:checked={prefs.sheetNums}></label>
@@ -260,6 +278,9 @@
   header > button { grid-area: 1 / 1; justify-self: start; } .title { grid-area: 1 / 1; margin-left: 48px; min-width: 0; display: grid; line-height: 1.3; } .title > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .modes { grid-column: 2; } .right { grid-column: 3; display: flex; justify-content: flex-end; gap: 6px; }
   .fb { position: absolute; z-index: 2; left: 50%; top: 10px; translate: -50% 0; padding: 4px 14px; border-radius: var(--r); background: var(--raise); border: 1px solid var(--line); font-weight: 600; white-space: nowrap; } .fb:empty { display: none; } .fb.good { color: var(--ok); } .fb.bad { color: var(--bad); } .fb.early, .fb.late { color: var(--right); }
+  .show { position: absolute; z-index: 3; right: 10px; top: 10px; }
+  .scope { display: flex; align-items: center; gap: 10px; padding: 4px 12px; border-bottom: 1px solid var(--line); min-width: 0; } .scope b { white-space: nowrap; } .scope b.set { color: var(--right-ink); } .hint { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .scope button { min-height: 28px; padding: 2px 10px; flex: none; }
+  @media (max-width: 600px) { .scope { gap: 6px; padding: 3px 8px; } .scope b { flex: 1; overflow: hidden; text-overflow: ellipsis; } .hint, .scope button[aria-pressed] { display: none; } }
   .ov { height: 44px; width: 100%; cursor: pointer; touch-action: none; flex: none; }
   .mid { flex: 1; min-height: 0; display: flex; position: relative; }
   .mid > :global(.stage) { width: 100%; }
@@ -272,7 +293,7 @@
   footer :global(.seg button) { padding-inline: 11px; font-size: .875rem; }
   .trk { overflow: hidden; text-overflow: ellipsis; max-width: 11em; white-space: nowrap; }
   .moves { display: grid; } .moves li { border-top: 1px solid var(--line); } .moves button { width: 100%; border: 0; background: none; justify-content: flex-start; text-align: left; white-space: normal; font-weight: 400; line-height: 1.35; padding: 10px 0; } .moves button:hover b { text-decoration: underline; }
-  @media (max-width: 1180px) { .moves-b, .metro { display: none; } footer :global(.seg button) { padding-inline: 8px; } }
+  @media (max-width: 1360px) { .moves-b, .metro { display: none; } footer :global(.seg button) { padding-inline: 8px; } }
   @media (max-width: 860px) {
     header { grid-template-columns: minmax(0, 1fr) auto; row-gap: 8px; } .right { grid-column: 2; } .modes { grid-area: 2 / 1 / 3 / 3; display: grid; } .modes :global(.seg button) { flex: 1; padding-inline: 2px; font-size: .875rem; }
     footer { display: flex; flex-wrap: wrap; justify-content: space-between; } .left { order: 3; width: 100%; justify-content: space-between; }
@@ -281,7 +302,7 @@
     .note, .fs { display: none; } .cyc { display: inline-flex; } .tools { gap: 6px; } .tools > :global(.seg) { display: none; } footer { padding-inline: 8px; gap: 8px; } .transport .big { min-width: 0; padding-inline: 16px; } .transport .icon { width: 34px; } .ov { height: 32px; }
   }
   @media (max-height: 480px) {
-    header { padding-block: 2px; grid-template-columns: minmax(0, 1fr) auto auto; } .modes { grid-area: 1 / 2; } .modes :global(.seg button) { padding-inline: 9px; min-height: 30px; } .right { grid-column: 3; } footer { display: flex; justify-content: space-between; padding: 3px 10px; } .ov, .note { display: none; } .left { order: 0; width: auto; } .left > :global(.seg), .tools > :global(.seg) { display: none; }
+    header { padding-block: 2px; grid-template-columns: minmax(0, 1fr) auto auto; } .modes { grid-area: 1 / 2; } .modes :global(.seg button) { padding-inline: 9px; min-height: 30px; } .right { grid-column: 3; } footer { display: flex; justify-content: space-between; padding: 3px 10px; } .ov, .scope, .note { display: none; } .left { order: 0; width: auto; } .left > :global(.seg), .tools > :global(.seg) { display: none; }
     .title span { display: none; } .transport .big { min-height: 38px; font-size: 1rem; min-width: 0; }
   }
 </style>

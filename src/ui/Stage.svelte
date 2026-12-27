@@ -12,13 +12,14 @@
   import Piano from './Piano.svelte';
 
   /** blind = reading test: nothing on the keyboard gives the notes away */
-  let { view: asked = prefs.view, blind = false, tall = true }: { view?: 'falling' | 'sheet' | 'both'; blind?: boolean; tall?: boolean } = $props();
+  let { view: asked = prefs.view, blind = false, tall = true }: { view?: 'falling' | 'sheet' | 'both' | 'page'; blind?: boolean; tall?: boolean } = $props();
   let lane = $state<HTMLCanvasElement>(), keys: Piano, wide = $state(900), shown = $state(21), stageH = $state(0), keysH = $state(0);
   // a phone on its side has no room for both views
   const flat = matchMedia('(max-height: 480px)'); let short = $state(flat.matches);
   $effect(() => { const f = () => (short = flat.matches); flat.addEventListener('change', f); return () => flat.removeEventListener('change', f); });
   const view = $derived(short && asked === 'both' ? 'sheet' : asked);
-  const withHands = $derived(prefs.hands && !blind);
+  const hide = $derived(blind || player.help !== 'full'), memory = $derived(player.help === 'memory');
+  const withHands = $derived(prefs.hands && !hide);
   const cam: Cam = { x0: 0, n: 21 };
   let full: Cam = { x0: 0, n: 21 }, dragged = 0;
 
@@ -53,7 +54,7 @@
         if (Math.abs(want - cam.x0) > cam.n * 0.12) cam.x0 += (want - cam.x0) * 0.09;
       }
       const marks = new Map<number, Mark>();
-      if (!blind) {
+      if (!hide) {
         if (player.mode === 'free') for (let k = 3; k >= 1; k--) player.steps[player.ptr + k]?.notes.forEach(n => { if (player.ptr + k < player.endPtr) marks.set(n.midi, { color: handColor(n.hand), label: '', kind: 'ahead' }); });
         cur.forEach(n => marks.set(n.midi, { color: handColor(n.hand), label: String(n.f || ''), kind: 'target' }));
       }
@@ -69,24 +70,28 @@
   const drag = (e: PointerEvent) => { if (!from || prefs.kb === 'fit' || (Math.abs(e.clientX - from.x) < 6 && dragged < performance.now())) return; dragged = performance.now() + 4000; cam.x0 = clamp(from.x0 - (e.clientX - from.x) / wide * cam.n, full.x0, full.x0 + full.n - cam.n); };
 </script>
 
-<div bind:clientHeight={stageH} class={[`stage lacquer ${view} ${prefs.kbSize}`, { tall, withHands }]}>
-  {#if view !== 'falling' && player.score}
-    <div class="paper"><Sheet score={player.score} version={player.version} live fingers={prefs.sheetNums && !blind} max={view === 'both' ? Math.max(90, Math.min(0.62 * (stageH - keysH), stageH - keysH - 110)) : 0} onnote={blind ? undefined : n => player.seekNote(n)} /></div>
+<div bind:clientHeight={stageH} class={[`stage lacquer v-${view} ${prefs.kbSize}`, { tall, withHands }]}>
+  {#if memory}
+    <div class="memory"><h2>From memory</h2><p class="muted">The notes are hidden. A wrong key flashes red. If you are stuck, press Show help.</p></div>
   {/if}
-  {#if view !== 'sheet'}
+  {#if !memory && view !== 'falling' && player.score}
+    <div class="paper"><Sheet score={player.score} version={player.version} live fingers={prefs.sheetNums && !hide} max={view === 'both' ? Math.max(90, Math.min(0.62 * (stageH - keysH), stageH - keysH - 110)) : 0} onnote={hide ? undefined : n => player.seekNote(n)} /></div>
+  {/if}
+  {#if !memory && view !== 'sheet' && view !== 'page'}
     <canvas class={['lane', { zoomed: prefs.kb !== 'fit' }]} bind:this={lane} aria-hidden="true"
       onpointerdown={e => { from = { x: e.clientX, x0: cam.x0 }; lane!.setPointerCapture(e.pointerId); }} onpointermove={drag} onpointerup={lift} onpointercancel={() => (from = null)}></canvas>
   {/if}
-  <div class="keys" bind:clientHeight={keysH} style:max-height="{(withHands ? 5.5 : 5) * wide / shown}px"><Piano bind:this={keys} bind:width={wide} /></div>
+  {#if view !== 'page'}<div class="keys" bind:clientHeight={keysH} style:max-height="{(withHands ? 5.5 : 5) * wide / shown}px"><Piano bind:this={keys} bind:width={wide} /></div>{/if}
 </div>
 
 <style>
   .stage { display: flex; flex-direction: column; min-height: 0; background: var(--stage); overflow: hidden; height: clamp(360px, 62vh, 620px); --kh: 1; }
   .tall { flex: 1; height: auto; }
+  .memory { flex: 1; min-height: 0; display: grid; place-content: center; gap: 8px; text-align: center; padding: 16px; }
   .lane { flex: 1 1 0; min-height: 60px; width: 100%; height: 0; display: block; cursor: pointer; }
   .zoomed { touch-action: none; cursor: grab; }
   .paper { position: relative; flex: 1 1 0; min-height: 90px; }
-  .both .paper { flex: none; border-bottom: 1px solid var(--line); }
+  .v-both .paper { flex: none; border-bottom: 1px solid var(--line); }
   .keys { flex: none; width: 100%; display: block; touch-action: none; height: calc(clamp(84px, 19vh, 165px) * var(--kh)); }
   .withHands .keys { height: calc(clamp(130px, 28vh, 250px) * var(--kh)); }
   @media (max-height: 480px) { .keys { height: 130px; } .withHands .keys { height: calc(36vh * var(--kh)); } .lane { min-height: 40px; } }

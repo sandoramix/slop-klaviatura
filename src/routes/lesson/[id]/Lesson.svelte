@@ -42,7 +42,7 @@
   function enter(s: LessonStep | undefined) {
     found = 0; wrong = null; hint = false; answer = -1; done = !s || s.k === 'say';
     player.unload(); if (s?.k !== 'play') return;
-    const sc = music(s.music); fingerAll(sc, false); player.load(sc); player.metro = false; player.setMode(s.timed ? 'along' : 'wait');
+    const sc = music(s.music); fingerAll(sc, false); player.load(sc); player.metro = false; player.setMode(s.timed ? 'along' : 'wait'); player.help = s.help ?? 'full';
     player.onFinish = r => { if (r.mode === 'demo') return; if (!s.timed || r.acc >= 0.6) { done = true; scores[i] = Math.max(scores[i] ?? 0, s.timed ? r.stars : r.acc >= 0.95 ? 3 : r.acc >= 0.75 ? 2 : 1); } };
     if (!s.timed) player.toggle();
   }
@@ -109,6 +109,7 @@
           <div class="row">
             {#if step.timed || !player.running}<button class={{ go: !done }} onclick={() => { if (player.result) player.restart(); player.toggle(); }}>{#if player.result}<RotateCcw size={18} /> Again{:else}<Play size={18} /> {player.running ? 'Pause' : 'Start'}{/if}</button>{/if}
             <button onclick={listen}><Volume size={18} /> Listen</button>
+            {#if player.help !== 'full'}<button class="plain" onclick={() => (player.help = 'full')}>Show help</button>{/if}
             {#if player.result}{@const r = player.result}<span class="row" role="status"><Stars n={step.timed ? r.stars : (scores[i] ?? 1)} />{step.timed ? `${r.hit} of ${r.total} in time` : r.wrong ? `${r.wrong} wrong keys` : 'No wrong keys'}{#if step.timed && !done}. Get 60% to move on, or skip.{/if}</span>{:else if player.feedback}<b class="fb">{player.feedback.text}</b>{/if}
           </div></div>
         <Stage view="both" />

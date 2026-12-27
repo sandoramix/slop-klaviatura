@@ -158,19 +158,24 @@ function ribbon(g: CanvasRenderingContext2D, plan: HandPlan, cam: Cam, W: number
 /** The whole piece in one strip, with the practised bars, trouble spots and the playhead. */
 export function drawOverview(cv: HTMLCanvasElement, trouble: Record<string, number>) {
   const p = prep(cv), sc = player.score; if (!p || !sc) return;
-  const { g, W, H } = p, X = (t: number) => t / sc.end * W, span = Math.max(12, sc.hi - sc.lo + 1), rh = Math.max(1.5, (H - 12) / span);
+  const { g, W, H } = p, X = (t: number) => t / sc.end * W, span = Math.max(12, sc.hi - sc.lo + 1), rh = Math.max(1.5, (H - 18) / span);
   g.clearRect(0, 0, W, H);
   g.fillStyle = T.soft; rr(g, 0, 0, W, H, 6); g.fill();
   const x0 = X(player.startT), x1 = X(player.endT);
   g.fillStyle = T.surface; g.fillRect(x0, 0, x1 - x0, H);
-  for (const [bar, e] of Object.entries(trouble)) { const m = sc.measures[+bar]; if (m) { g.globalAlpha = clamp(e / 3, 0.18, 0.6); g.fillStyle = T.bad; g.fillRect(X(m.t0), 0, X(m.t1) - X(m.t0), H); } }
+  for (const [bar, e] of Object.entries(trouble)) { const m = sc.measures[+bar]; if (m) { g.globalAlpha = clamp(e / 3, 0.35, 0.9); g.fillStyle = T.bad; g.fillRect(X(m.t0), 0, X(m.t1) - X(m.t0) - 1, 3); } }   // mistakes: a red mark on top of the bar
+  // bars, numbered as often as there is room, and the one you are in
+  const now = sc.measures[player.bar], every = [1, 2, 4, 8, 16, 32].find(k => k * W / sc.measures.length >= 26) ?? 64;
+  if (now) { g.globalAlpha = 0.16; g.fillStyle = T.ink; g.fillRect(X(now.t0), 0, X(now.t1) - X(now.t0), H); }
+  g.font = `600 9px ${T.font}`; g.textAlign = 'left'; g.textBaseline = 'bottom';
+  sc.measures.forEach((m, i) => { g.globalAlpha = i % every ? 0.25 : 0.7; g.fillStyle = T.muted; g.fillRect(X(m.t0), i % every ? H - 4 : H - 11, 1, 11); if (!(i % every)) g.fillText(String(i + 1), X(m.t0) + 3, H - 1); });
   for (const n of sc.notes) {
     const rl = player.role(n); if (rl === 'hide') continue;
     g.globalAlpha = (rl === 'play' ? 0.9 : 0.3) * (n.t >= player.startT - 1e-3 && n.t < player.endT ? 1 : 0.35); g.fillStyle = handColor(n.hand);
-    g.fillRect(X(n.t), 6 + (sc.hi - n.midi) / span * (H - 12), Math.max(1.2, X(n.d)), rh);
+    g.fillRect(X(n.t), 5 + (sc.hi - n.midi) / span * (H - 18), Math.max(1.2, X(n.d)), rh);
   }
   g.globalAlpha = 1; g.fillStyle = T.ink;
-  if (!player.wholeRange) { g.fillRect(x0, 0, 2, H); g.fillRect(x1 - 2, 0, 2, H); }
+  if (!player.wholeRange) { g.fillStyle = T.mark; g.fillRect(x0, 0, 3, H); g.fillRect(x1 - 3, 0, 3, H); g.fillRect(x0, H - 2, x1 - x0, 2); g.fillStyle = T.ink; }
   const at = player.mode === 'free' ? player.handTime() : player.pos;
   g.fillRect(clamp(X(at), 0, W - 2), 0, 2, H);
 }
