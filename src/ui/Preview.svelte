@@ -38,13 +38,13 @@
         hands.push({ hand: p.hand, pose, next: mv && away < 2 ? { move: mv, pose: p.frames[p.segs[mv.seg].first].pose, near: clamp(1.2 - away / 2, 0.25, 1) } : null });
       }
       const want = clamp(mid - c.n / 2, f.x0, f.x0 + f.n - c.n); c.x0 = first ? want : c.x0 + (want - c.x0) * 0.05; first = false;
-      piano?.draw({ cam: c, marks, held: input.active, labels: prefs.labels, hands, flat: prefs.handStyle === '2d', palm: true, calm: prefs.calm, now }, true);
+      piano?.draw({ cam: c, marks, held: input.active, labels: prefs.labels, hands, flat: prefs.handStyle === '2d', calm: prefs.calm, now }, true);
     };
     raf = requestAnimationFrame(tick); return () => cancelAnimationFrame(raf);
   });
   const toggle = () => void listen.toggle(id, () => untrack(() => score));
 </script>
-<div class="pre"><div style:height="min(clamp(190px, 38vh, 360px), {9.4 * wide / shown}px)">
+<div class="pre"><div style:height="min(clamp(130px, 24vh, 230px), {6 * wide / shown}px)">
   <Piano bind:this={piano} bind:width={wide} /></div>
   <div class="bar"><PlayDot {id} label={score.title || 'the example'} size={52} onclick={toggle} /><NoteStrip {id} {score} /><span class="hs"><HandStyle /></span></div>
 </div>

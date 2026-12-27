@@ -25,8 +25,6 @@ export class HandRig {
   private toWorld = new Quaternion(); private side: number; private len: number[]; private press = [0, 0, 0, 0, 0];
   /** Where each fingertip ended up, for the number badges. */
   readonly tips = FINGERS.map(() => new Vector3());
-  /** Wrist position and the way the forearm leaves it, for the sleeve. */
-  readonly arm = { pos: new Vector3(), dir: new Vector3() };
 
   constructor(readonly root: Object3D, readonly hand: Hand) {
     this.side = hand === 'R' ? 1 : -1;
@@ -77,7 +75,6 @@ export class HandRig {
     }
     const place = (v: Vector3) => v.clone().sub(knuckle).applyQuaternion(rot).add(at);
     for (const j of [this.wrist, ...this.meta]) this.put(j, place(j.pos), rot.clone().multiply(j.rot));
-    this.arm.pos.copy(place(this.wrist.pos)); this.arm.dir.set((at.x - this.arm.pos.x) * -1.2, -0.02, 0.12).normalize();
     const up = Y.clone().applyQuaternion(palm);
     this.chains.forEach((c, i) => this.finger(c, place(c[0].pos), goal[i], i ? up : new Vector3(-side * 0.9, 0.75, 0.1).normalize(), i === 0, rot));
     this.tips.forEach((v, i) => v.setFromMatrixPosition(this.chains[i][3].bone.matrix));

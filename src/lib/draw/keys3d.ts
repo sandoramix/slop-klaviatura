@@ -3,8 +3,8 @@
 // are drawn on a second canvas on top.
 import { asset } from '$app/paths';
 import {
-  CanvasTexture, Color, CylinderGeometry, DirectionalLight, BackSide, DoubleSide, Group, MeshBasicMaterial, Vector2, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, OrthographicCamera,
-  VSMShadowMap, PlaneGeometry, Scene, ShadowMaterial, SkinnedMesh, SRGBColorSpace, Vector3, WebGLRenderer, type Object3D,
+  CanvasTexture, Color, DirectionalLight, BackSide, Group, MeshBasicMaterial, Vector2, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, OrthographicCamera,
+  PlaneGeometry, Scene, SkinnedMesh, type Material, SRGBColorSpace, Vector3, WebGLRenderer, type Object3D,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -17,15 +17,25 @@ import type { HandView, KeysScene } from './keys';
 import { handColor, pill, prep, T } from './theme';
 
 const DEPTH = 0.112, BLACK_H = 0.0115, LOW = 21, COUNT = 88;
+/** Only the fingers are shown: a hand fades out just past the front edge of the keys (z = 0). `fat` swells it, for an outline. */
+function fade<M extends Material>(m: M, fat = 0): M {
+  m.onBeforeCompile = sh => {
+    if (fat) sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position + normalize(normal) * ${fat};`);
+    sh.vertexShader = 'varying float vNear;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvNear = (modelMatrix * vec4(transformed, 1.0)).z;');
+    sh.fragmentShader = 'varying float vNear;\n' + sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\nif (vNear > 0.016) discard;\ngl_FragColor.a *= 1.0 - smoothstep(-0.008, 0.016, vNear);');
+  };
+  m.customProgramCacheKey = () => 'fade' + fat;
+  return m;
+}
 let models: Promise<Record<Hand, Object3D>> | null = null;
 const loadModels = () => (models ??= Promise.all(['left', 'right'].map(n => new GLTFLoader().loadAsync(asset(`hands/${n}.glb` as 'hands/left.glb'))))
   .then(([l, r]) => ({ L: l.scene, R: r.scene })).catch(e => { models = null; throw e; }));
 
-interface Actor { rig: HandRig; group: Object3D; mat: MeshStandardMaterial | MeshBasicMaterial; line?: MeshBasicMaterial; sleeve: Group }
+interface Actor { rig: HandRig; group: Object3D; mat: MeshStandardMaterial | MeshBasicMaterial; line?: MeshBasicMaterial }
 
 export class Keys3D {
   private gl: WebGLRenderer; private scene = new Scene(); private cam = new OrthographicCamera(-1, 1, 1, -1, 0.01, 4);
-  private white: InstancedMesh; private black: InstancedMesh; private sun = new DirectionalLight('#fff', 2.4);
+  private white: InstancedMesh; private black: InstancedMesh;
   private slot = new Map<number, number>();
   private solid = new Map<Hand, Actor>(); private flat = new Map<Hand, Actor>(); private ghost = new Map<Hand, Actor>();
   private view = { W: 1, H: 1, ppm: 1, top: 0, x0: 0 };
@@ -35,49 +45,41 @@ export class Keys3D {
 
   constructor(private canvas: HTMLCanvasElement, private over: HTMLCanvasElement) {
     this.gl = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
-    this.gl.outputColorSpace = SRGBColorSpace; this.gl.shadowMap.enabled = true; this.gl.shadowMap.type = VSMShadowMap;
+    this.gl.outputColorSpace = SRGBColorSpace;
     const whites = Array.from({ length: COUNT }, (_, i) => LOW + i).filter(m => !isBlack(m)), blacks = Array.from({ length: COUNT }, (_, i) => LOW + i).filter(isBlack);
     this.white = new InstancedMesh(new RoundedBoxGeometry(KEY - 0.0009, 0.018, DEPTH, 2, 0.0012), new MeshStandardMaterial({ roughness: 0.32 }), whites.length);
     this.black = new InstancedMesh(new RoundedBoxGeometry(0.0125, 0.02, DEPTH - FRONT, 3, 0.0022), new MeshStandardMaterial({ roughness: 0.28 }), blacks.length);
     whites.forEach((m, i) => this.slot.set(m, i)); blacks.forEach((m, i) => this.slot.set(m, i));
-    for (const m of [this.white, this.black]) { m.receiveShadow = true; m.frustumCulled = false; this.scene.add(m); }
+    for (const m of [this.white, this.black]) { m.frustumCulled = false; this.scene.add(m); }
     // the keys never move on screen: what is pressed is shown by colour
     for (let m = LOW; m < LOW + COUNT; m++) { const blk = isBlack(m), len = blk ? DEPTH - FRONT : DEPTH; (blk ? this.black : this.white).setMatrixAt(this.slot.get(m)!, M.makeTranslation(keyX(m) * KEY, blk ? BLACK_H - 0.01 : -0.009, -DEPTH + len / 2)); }
-    const floor = new Mesh(new PlaneGeometry(4, 1), new ShadowMaterial({ opacity: 0.28 })); floor.rotation.x = -Math.PI / 2; floor.position.set(1, -0.03, 0.5); floor.receiveShadow = true; this.scene.add(floor);
     this.inkMesh.rotation.x = -Math.PI / 2; this.inkTex.colorSpace = SRGBColorSpace; this.scene.add(this.inkMesh);
     this.scene.add(new HemisphereLight('#ffffff', '#8a8078', 1.5));
-    this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 1024); this.sun.shadow.radius = 5; this.sun.shadow.blurSamples = 12; this.sun.shadow.bias = -0.002;
-    this.scene.add(this.sun, this.sun.target);
+    const sun = new DirectionalLight('#fff', 2.4); sun.position.set(-0.25, 0.7, -0.22); this.scene.add(sun);
     loadModels().then(m => { if (!this.gone) for (const h of ['L', 'R'] as Hand[]) { this.solid.set(h, this.actor(m[h], h, 'solid')); this.flat.set(h, this.actor(m[h], h, 'flat')); this.ghost.set(h, this.actor(m[h], h, 'ghost')); } }, e => console.warn('Hand models could not be loaded', e));
   }
-  /** solid = shaded skin; flat = one see-through colour with an outline, like a drawing; ghost = where the hand goes next */
+  /** solid = shaded skin; flat = one colour with an outline, like a drawing; ghost = where the hand goes next. All see-through. */
   private actor(src: Object3D, h: Hand, look: 'solid' | 'flat' | 'ghost'): Actor {
-    const group = new Group(), copy = clone(src), ghost = look !== 'solid'; group.add(copy);
+    const group = new Group(), copy = clone(src); group.add(copy);
     const near = look === 'ghost' ? {} : { polygonOffset: true, polygonOffsetUnits: -2e5 };             // nearer in depth, so the ghost never covers the real hand
-    const mat = look === 'solid' ? new MeshStandardMaterial({ roughness: 0.62, color: '#e3b196', ...near }) : new MeshBasicMaterial({ transparent: true, opacity: 0.3, ...near });
+    const mat = fade(look === 'solid' ? new MeshStandardMaterial({ roughness: 0.62, color: '#e3b196', transparent: true, ...near }) : new MeshBasicMaterial({ transparent: true, ...near }));
     const skins: SkinnedMesh[] = []; copy.traverse(o => { if (o instanceof SkinnedMesh) skins.push(o); });
     let line: MeshBasicMaterial | undefined;
     for (const o of skins) {
-      o.material = mat; o.castShadow = o.receiveShadow = !ghost; o.renderOrder = look === 'ghost' ? 1 : 2;
-      if (!ghost) continue;
+      o.material = mat; o.renderOrder = look === 'ghost' ? 1 : 2;
+      const layer = (m: MeshBasicMaterial, order: number) => {
+        const copy = new SkinnedMesh(o.geometry, m); copy.bind(o.skeleton, o.bindMatrix); copy.position.copy(o.position); copy.quaternion.copy(o.quaternion); copy.scale.copy(o.scale); copy.frustumCulled = false; copy.renderOrder = o.renderOrder + order; o.parent!.add(copy);
+      };
       // depth first, so that where fingers overlap only the nearest shows
-      const mask = new SkinnedMesh(o.geometry, new MeshBasicMaterial({ colorWrite: false, ...near })); mask.bind(o.skeleton, o.bindMatrix); mask.position.copy(o.position); mask.quaternion.copy(o.quaternion); mask.scale.copy(o.scale); mask.frustumCulled = false; mask.renderOrder = o.renderOrder - 0.5; (mask.material as MeshBasicMaterial).transparent = true; o.parent!.add(mask);
+      layer(fade(new MeshBasicMaterial({ colorWrite: false, transparent: true, ...near })), -0.5);
+      if (look === 'solid') continue;
       // outline: the back of a slightly fatter hand, visible only around the edges and where one finger passes another
-      line = new MeshBasicMaterial({ side: BackSide, transparent: true, ...near });
-      line.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position + normalize(normal) * 0.0009;'); };
-      const hull = new SkinnedMesh(o.geometry, line); hull.bind(o.skeleton, o.bindMatrix); hull.position.copy(o.position); hull.quaternion.copy(o.quaternion); hull.scale.copy(o.scale); hull.frustumCulled = false; hull.renderOrder = o.renderOrder + 0.5; o.parent!.add(hull);
+      line = fade(new MeshBasicMaterial({ side: BackSide, transparent: true, ...near }), 0.0009);
+      layer(line, 0.5);
     }
-    // a pianist's cuff and sleeve, so the arm does not end at the wrist
-    const sleeve = new Group();
-    for (const [r0, r1, len, from, col] of [[0.0305, 0.0315, 0.03, 0.006, '#f4f1ea'], [0.034, 0.043, 0.3, 0.02, '#17171a']] as [number, number, number, number, string][]) {
-      const geo = new CylinderGeometry(r1, r0, len, 40, 1, true); geo.translate(0, from + len / 2, 0);
-      const part = new Mesh(geo, ghost ? mat : new MeshStandardMaterial({ color: col, roughness: 0.9, side: DoubleSide })); part.castShadow = !ghost; part.receiveShadow = !ghost; part.scale.z = 0.74; sleeve.add(part);
-    }
-    if (ghost) sleeve.clear();
-    group.add(sleeve); group.visible = false; this.scene.add(group);
-    return { rig: new HandRig(copy, h), group, mat, line, sleeve };
+    group.visible = false; this.scene.add(group);
+    return { rig: new HandRig(copy, h), group, mat, line };
   }
-  private move(a: Actor, pose: Pose, dt = 1) { a.rig.pose(pose, dt); a.sleeve.position.copy(a.rig.arm.pos); a.sleeve.quaternion.setFromUnitVectors(UP, a.rig.arm.dir); }
   dispose() {
     this.gone = true; for (const m of [this.white, this.black]) { m.geometry.dispose(); (m.material as MeshStandardMaterial).dispose(); m.dispose(); }
     this.gl.dispose(); this.gl.forceContextLoss();
@@ -91,24 +93,21 @@ export class Keys3D {
     const dt = Math.min(0.1, (s.now - this.last) / 1000); this.last = s.now;
     const size = this.gl.getSize(SIZE); const dpr = Math.min(2, devicePixelRatio || 1);
     if (size.x !== W || size.y !== H || this.gl.getPixelRatio() !== dpr) { this.gl.setPixelRatio(dpr); this.gl.setSize(W, H, false); }
-    // room below for the fingers, or for the whole hand (palm); when space is short, the far end of the keys is cut off, as under a fallboard
-    const ppm = W / (s.cam.n * KEY), top = clamp((H * (withHands ? (s.palm ? 0.6 : 0.87) : 1)) / ppm, withHands ? 0.08 : 0.04, DEPTH + 0.001);
+    // a little room below the keys where the fingers fade out; when space is short, the far end of the keys is cut off, as under a fallboard
+    const ppm = W / (s.cam.n * KEY), top = clamp((H * (withHands ? 0.92 : 1)) / ppm, withHands ? 0.08 : 0.04, DEPTH + 0.001);
     this.view = { W, H, ppm, top, x0: s.cam.x0 * KEY };    const c = this.cam, half = W / ppm / 2, mid = this.view.x0 + half, dir = UP;
     c.left = -half; c.right = half; c.top = 0; c.bottom = -H / ppm;
     c.position.copy(new Vector3(mid, 0, 0)).add(new Vector3(0, 1, -top));
     c.up.set(0, 0, -1); c.lookAt(c.position.clone().sub(dir)); c.updateProjectionMatrix();
-    this.sun.position.set(mid - 0.25, 0.7, -0.22); this.sun.target.position.set(mid, 0, 0.02);
-    const sh = this.sun.shadow.camera; sh.left = -half - 0.1; sh.right = half + 0.1; sh.top = 0.25; sh.bottom = -0.3; sh.near = 0.1; sh.far = 1.6; sh.updateProjectionMatrix();
-
     this.paintKeys(s);
     const cast = s.flat ? this.flat : this.solid;
     for (const a of [...this.solid.values(), ...this.flat.values(), ...this.ghost.values()]) a.group.visible = false;
     if (withHands) for (const h of s.hands) {
       const a = cast.get(h.hand); if (!a) continue;
-      a.group.visible = true; this.move(a, h.pose, dt); if (s.flat) { a.mat.color.set(C2.set(handColor(h.hand)).lerp(C.set('#ffffff'), 0.55)); a.mat.opacity = h.dim ? 0.15 : 0.5; a.line!.color.set('#101012'); a.line!.opacity = h.dim ? 0.3 : 0.9; }
-      else { a.mat.transparent = !!h.dim; a.mat.opacity = h.dim ? 0.35 : 1; }
+      a.group.visible = true; a.rig.pose(h.pose, dt); if (s.flat) { a.mat.color.set(C2.set(handColor(h.hand)).lerp(C.set('#ffffff'), 0.55)); a.mat.opacity = h.dim ? 0.15 : 0.5; a.line!.color.set('#101012'); a.line!.opacity = h.dim ? 0.3 : 0.9; }
+      else a.mat.opacity = h.dim ? 0.18 : 0.45;
       const g = this.ghost.get(h.hand)!;
-      if (h.next && !h.dim) { g.group.visible = true; this.move(g, h.next.pose); g.mat.color.set(handColor(h.hand)); g.mat.opacity = s.flat ? 0.1 : 0.1 + 0.22 * h.next.near; g.line!.color.set(handColor(h.hand)); g.line!.opacity = 0.35 + 0.6 * h.next.near; }
+      if (h.next && !h.dim) { g.group.visible = true; g.rig.pose(h.next.pose); g.mat.color.set(handColor(h.hand)); g.mat.opacity = s.flat ? 0.1 : 0.1 + 0.22 * h.next.near; g.line!.color.set(handColor(h.hand)); g.line!.opacity = 0.35 + 0.6 * h.next.near; }
     }
     this.print(s, withHands);
     this.gl.render(this.scene, c);
