@@ -21,7 +21,7 @@
   function save() {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([exportBackup()], { type: 'application/json' })); a.download = `klaviatura-${dayKey()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
-  async function restore(f?: File) { if (!f) return; try { importBackup(await f.text()); bad = false; note = 'Backup restored.'; } catch (e: any) { bad = true; note = e.message; } }
+  async function restore(f?: File) { if (!f) return; try { await importBackup(await f.text()); bad = false; note = 'Backup restored.'; } catch (e: any) { bad = true; note = e.message; } }
 </script>
 <Split title="Settings" page="settings" open={!!arg}>
   {#snippet list()}{#each PARTS as [id, title, sub] (id)}<Row href={href('settings', id)} {title} {sub} current={id === part} />{/each}{/snippet}

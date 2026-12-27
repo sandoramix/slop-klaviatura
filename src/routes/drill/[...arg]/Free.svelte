@@ -36,7 +36,7 @@
   function download() {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([writeMIDI(take) as BlobPart], { type: 'audio/midi' })); a.download = name().replace(/[^\w -]+/g, '-') + '.mid'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
-  function keep() { try { const sc = parseMIDI(writeMIDI(take)); sc.title = name(); saveSong(sc); msg = 'Saved in Songs.'; } catch (e: any) { msg = e.message; } }
+  async function keep() { try { const sc = parseMIDI(writeMIDI(take)); sc.title = name(); await saveSong(sc); msg = 'Saved in Songs.'; } catch (e: any) { msg = e.message; } }
 </script>
 <Shell id="free" title="Free play">
   <p class="name">{(chord && say(chord)) || (playing.length ? playing.slice(0, 6).map(sayNote).join(' ') : ' ')}</p>

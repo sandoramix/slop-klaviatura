@@ -1,5 +1,8 @@
 <script lang="ts">
   import Play from '@lucide/svelte/icons/play';
+  import Eye from '@lucide/svelte/icons/eye';
+  import EyeOff from '@lucide/svelte/icons/eye-off';
+  import Star from '@lucide/svelte/icons/star';
   import Trash from '@lucide/svelte/icons/trash-2';
   import { unitsWith } from '../../lib/catalog';
   import { describeMove, planHand, type Move } from '../../lib/hands';
@@ -7,7 +10,7 @@
   import { href } from '../../lib/nav';
   import { limitsOf } from '../../lib/playable';
   import { barAt, type Score } from '../../lib/score';
-  import { levelOf, levelWord, openSong, prefs, progress, songInfo } from '../../lib/store.svelte';
+  import { levelOf, levelWord, markSong, openSong, prefs, progress, songInfo } from '../../lib/store.svelte';
   import { fmtTime, plural } from '../../lib/util';
   import Detail from '../Detail.svelte';
   import Limits from '../Limits.svelte';
@@ -19,7 +22,7 @@
   import StudyPlan from '../StudyPlan.svelte';
   let { id, onremove }: { id: string; onremove?: () => void } = $props();
   let score = $state.raw<Score | null>(null), error = $state('');
-  const info = $derived(songInfo(id)), log = $derived(progress.songs[id]), units = $derived(unitsWith('songs', id));
+  const info = $derived(songInfo(id)), log = $derived(progress.songs[id]), units = $derived(unitsWith('songs', id)), mark = $derived(progress.marks[id]);
   $effect(() => { const want = id; let gone = false; score = null; error = ''; openSong(want).then(s => { if (!gone) score = s; }, e => { if (!gone) error = e.message; }); return () => { gone = true; }; });
   const plans = $derived(score && { L: planHand(score, 'L'), R: planHand(score, 'R') });
   // each different movement once, hardest first
@@ -38,6 +41,8 @@
     {#if prefs.preview === 'sheet'}{#key score}<div class="panel paper"><Sheet {score} fingers={prefs.sheetNums} /></div>{/key}{/if}
   </section>{/if}
   {#snippet actions()}<a class="btn go big" href={href('play', id)}><Play size={18} fill="currentColor" /> Practise this song</a>{#if log?.plays}<span class="row"><Stars n={log.stars} /><span class="small muted">{plural(log.plays, 'run')}{log.best ? `, best ${Math.round(log.best * 100)}%` : ''}</span></span>{/if}
+    <button class="plain" aria-pressed={mark === 'fav'} onclick={() => markSong(id, 'fav')}><Star size={18} fill={mark === 'fav' ? 'currentColor' : 'none'} /> {mark === 'fav' ? 'In favourites' : 'Favourite'}</button>
+    <button class="plain" onclick={() => markSong(id, 'hide')}>{#if mark === 'hide'}<Eye size={18} /> Show in lists again{:else}<EyeOff size={18} /> Hide from lists{/if}</button>
     {#if onremove}<button class="plain" onclick={onremove}><Trash size={18} /> Remove</button>{/if}{/snippet}
   {#if score}{#key score}<StudyPlan {id} {score} />{/key}{/if}
   {#if score}<section><h2>Hand moves to learn</h2>

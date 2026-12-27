@@ -13,7 +13,7 @@
   import { page } from '$app/state';
   import { pathOf } from '#lib/slug.ts';
   import { go, href } from '#lib/nav.ts';
-  import { addMelody, allSongs, importFiles, levelOf, levelWord, prefs, removeSong, sectionsOf, songAt, songInfo, songs, type SongInfo } from '#lib/store.svelte.ts';
+  import { addMelody, allSongs, importFiles, levelOf, levelWord, prefs, progress, removeSong, sectionsOf, songAt, songInfo, songs, type SongInfo } from '#lib/store.svelte.ts';
   import { plural } from '#lib/util.ts';
   const arg = $derived(page.params.id ?? ''), asked = $derived(songAt(arg));
   // links from before songs had short names
@@ -22,16 +22,21 @@
   let q = $state(''), level = $state('All'), add = $state(false), error = $state(''), melody = $state(''), name = $state('');
   let file: HTMLInputElement, removing = $state<SongInfo | null>(null);
   const ofLevel = $derived(allSongs().filter(s => level === 'All' || levelWord(levelOf(s)) === level));
-  const parts = $derived(sectionsOf(allSongs())), part = $derived(parts.some(p => p[0] === prefs.section) ? prefs.section : 'classics');
+  const starred = $derived(allSongs().filter(s => progress.marks[s.id] === 'fav'));
+  const parts = $derived<[string, string][]>([...(starred.length ? [['fav', '★ Favourites'] as [string, string]] : []), ...sectionsOf(allSongs())]), part = $derived(parts.some(p => p[0] === prefs.section) ? prefs.section : 'classics');
   // the narrower choice a section offers when its songs name more than one "subcategory"
   let sub = $state('');
   const subs = $derived([...new Set(allSongs().flatMap(s => (s.group === part && s.sub ? [s.sub] : [])))]), only = $derived(subs.includes(sub) ? sub : '');
   // one section at a time; a search looks in all of them
   const words = $derived(q.toLowerCase().split(/\s+/).filter(Boolean));
-  const groups = $derived(parts.filter(([g]) => words.length || g === part).map(([g, name]) => ({ g, name, list: ofLevel.filter(s => { if (s.group !== g || (only && !words.length && s.sub !== only)) return false; const hay = (s.title + ' ' + songTitle(s.id) + ' ' + (s.credit ?? '')).toLowerCase(); return words.every(w => hay.includes(w)); }).sort((a, b) => (g === 'mine' ? 0 : levelOf(a) - levelOf(b))) })).filter(x => x.list.length));
+  // hidden songs stay out of the sections; a search still finds them
+  let showHidden = $state(false);
+  const inPart = (s: SongInfo, g: string) => (g === 'fav' ? !words.length && progress.marks[s.id] === 'fav' : s.group === g);
+  const tucked = $derived(words.length ? 0 : ofLevel.filter(s => progress.marks[s.id] === 'hide' && inPart(s, part)).length);
+  const groups = $derived(parts.filter(([g]) => words.length || g === part).map(([g, name]) => ({ g, name, list: ofLevel.filter(s => { if (!inPart(s, g) || (only && !words.length && s.sub !== only) || (progress.marks[s.id] === 'hide' && !words.length && !showHidden)) return false; const hay = (s.title + ' ' + songTitle(s.id) + ' ' + (s.credit ?? '')).toLowerCase(); return words.every(w => hay.includes(w)); }).sort((a, b) => (g === 'mine' ? 0 : levelOf(a) - levelOf(b))) })).filter(x => x.list.length));
   const count = $derived(groups.reduce((n, x) => n + x.list.length, 0));
   // a song opened by a link shows its own section
-  $effect(() => { const s = asked && songInfo(asked); if (s) untrack(() => { prefs.section = s.group; if (s.sub !== sub) sub = ''; }); });
+  $effect(() => { const s = asked && songInfo(asked); if (s) untrack(() => { if (prefs.section === 'fav' && progress.marks[s.id] === 'fav') return; prefs.section = s.group; if (s.sub !== sub) sub = ''; }); });
   let top: HTMLElement;
   function pick(g: string) { prefs.section = g; q = ''; top.closest('.list')!.scrollTop = 0; scrollTo(0, 0); }
   const id = $derived(asked ?? groups[0]?.list[0].id ?? 'b:Ode to Joy');
@@ -43,7 +48,7 @@
     const r = await importFiles(files); error = r.error;
     if (error) add = true; else if (r.ids.length === 1) go('play', r.ids[0]); else { add = false; q = ''; }
   }
-  function type() { try { go('play', addMelody(name.trim(), melody)); } catch (e: any) { error = e.message; } }
+  async function type() { try { go('play', await addMelody(name.trim(), melody)); } catch (e: any) { error = e.message; } }
 </script>
 
 <Split title="Songs" page="songs" open={!!arg}>
@@ -59,6 +64,7 @@
       {#if words.length}<h2 class="group">{title}</h2>{/if}
       {#each list as s (s.id)}<SongRow {s} current={s.id === id} onplay={() => show(s.id)} />{/each}
     {:else}<p class="none muted">No song matches. Try another word or level, or add the song yourself.</p>{/each}
+    {#if tucked}<button class="plain hidden small" onclick={() => (showHidden = !showHidden)}>{showHidden ? 'Put hidden songs away' : `Show ${plural(tucked, 'hidden song')}`}</button>{/if}
   {/snippet}
   <Song {id} onremove={id.startsWith('l:') ? () => (removing = songInfo(id)!) : undefined} />
 </Split>
@@ -89,4 +95,4 @@
   .parts button { flex: 1; min-height: 42px; padding: 6px 8px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--muted); } .parts button:hover { color: var(--ink); } .parts button[aria-pressed=true] { color: var(--ink); border-bottom-color: var(--go); font-weight: 650; }
   .sub { overflow-x: auto; } .sub :global(.seg) { width: 100%; } .sub :global(.seg button) { flex: 1; padding-inline: 6px; white-space: nowrap; }
   .meta { display: flex; align-items: center; justify-content: space-between; } .meta select { min-height: 34px; padding-block: 3px; color: var(--ink); }
-  .find { display: flex; gap: 8px; } .find input { flex: 1; min-width: 0; } .none { padding: 12px; }</style>
+  .find { display: flex; gap: 8px; } .find input { flex: 1; min-width: 0; } .none { padding: 12px; } .hidden { display: block; margin: 8px auto; }</style>

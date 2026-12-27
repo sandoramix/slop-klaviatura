@@ -1,4 +1,5 @@
-// Everything remembered between visits, all in this browser's localStorage: settings, imported songs, progress.
+// Everything remembered between visits, all in this browser: settings and progress in localStorage, imported
+// songs in IndexedDB (localStorage where there is none).
 import { asset } from '$app/paths';
 import { SITE_URL } from '$app/env/public';
 import { pathOf, setSongs } from './slug';
@@ -9,6 +10,7 @@ import { parseMIDI } from './midi';
 import { parseMusicXML, readMXL } from './musicxml';
 import { fingerAll } from './fingering';
 import { PIECES } from './pieces';
+import { dbChange, dbSongs } from './db';
 
 const PREF_KEY = 'pp_prefs_v1', LIB_KEY = 'pp_lib_v1', PROG_KEY = 'pp_progress_v1';
 function read<T>(key: string, empty: T): T {
@@ -62,8 +64,9 @@ export interface Progress {
   drills: Record<string, DrillLog>; sight: { level: number; hist: { at: number; level: number; acc: number }[] };
   done: { day: string; ids: string[] };         // today's session: finished items
   study: Record<string, string[]>;              // per song: passed steps of its study plan
+  marks: Record<string, 'fav' | 'hide'>;        // songs starred, or put out of the way
 }
-const emptyProgress = (): Progress => ({ days: {}, lessons: {}, songs: {}, drills: {}, sight: { level: 1, hist: [] }, done: { day: '', ids: [] }, study: {} });
+const emptyProgress = (): Progress => ({ days: {}, lessons: {}, songs: {}, drills: {}, sight: { level: 1, hist: [] }, done: { day: '', ids: [] }, study: {}, marks: {} });
 export const progress = $state<Progress>({ ...emptyProgress(), ...read<Partial<Progress>>(PROG_KEY, {}) });
 
 $effect.root(() => {
@@ -112,6 +115,8 @@ export function recordRun(id: string, r: RunResult) {
   }
 }
 export function passStep(id: string, key: string) { progress.study[id] ??= []; if (!progress.study[id].includes(key)) progress.study[id].push(key); }
+/** Star or hide a song; the same mark again takes it off. */
+export function markSong(id: string, mark: 'fav' | 'hide') { if (progress.marks[id] === mark) delete progress.marks[id]; else progress.marks[id] = mark; }
 export function logDrill(key: string, ok: boolean, ms: number) {
   progress.drills[key] ??= { n: 0, ok: 0, ms: 0, last: 0 };
   const d = progress.drills[key];
@@ -140,8 +145,22 @@ export const isDone = (id: string) => progress.done.day === dayKey() && progress
 export interface SongInfo { id: string; title: string; credit?: string; group: string; groupName: string; sub?: string; by?: string; license?: string; url?: string; sec: number; notes: number; level?: number }
 interface IndexEntry { title: string; file: string; credit?: string; len?: string; notes?: number; bars?: [number, number]; category?: string; subcategory?: string; level?: number; by?: string; license?: string; url?: string; own?: boolean; v?: number; from?: string }
 export const songs = $state<{ index: IndexEntry[]; mine: Record<string, Packed>; error: string }>({ index: [], mine: {}, error: '' });
-songs.mine = read<Record<string, Packed>>(LIB_KEY, {});
-
+let inDb = false;
+/** Your own songs are read. Songs saved by earlier versions move from localStorage into the database. */
+export const libraryReady: Promise<void> = (async () => {
+  const old = read<Record<string, Packed>>(LIB_KEY, {});
+  try {
+    await dbChange(old);
+    Object.assign(songs.mine, await dbSongs()); inDb = true;
+    if (Object.keys(old).length) localStorage.removeItem(LIB_KEY);     // only now that they are safely across
+  } catch { Object.assign(songs.mine, old); }
+})();
+/** Saves some songs and forgets others. false: there was no room. */
+async function keepSongs(put: string[], remove: string[] = []): Promise<boolean> {
+  if (!inDb) return write(LIB_KEY, $state.snapshot(songs.mine));
+  const all = $state.snapshot(songs.mine) as Record<string, Packed>;
+  try { await dbChange(Object.fromEntries(put.map(k => [k, all[k]])), remove); return true; } catch { return false; }
+}
 /** Where songs beyond the bundled ones come from: this site's server, or in the Android app the website set there. null: nowhere. */
 export const site = () => (inAndroidApp() ? prefs.site || SITE_URL || null : '');
 export const pulled = $state({ total: 0, kept: 0, busy: false, error: '' });      // Android: songs of the website on this phone
@@ -192,11 +211,12 @@ const library = $derived<SongInfo[]>([
 export const allSongs = () => library;
 const nameSongs = () => setSongs(allSongs().map(s => s.id));
 nameSongs();
+void libraryReady.then(nameSongs);
 /** The id of the song an address means: a short name, or the full id in older links. */
 export const songAt = (arg: string) => (allSongs().find(s => s.id === arg) ?? allSongs().find(s => pathOf(s.id) === arg))?.id;
 /** Same, waiting for the song lists if needed. An unknown name is returned as it is. */
 export async function findSong(arg: string): Promise<string> {
-  let id = songAt(arg); for (const wait of [loadSongIndex, () => refreshing]) if (!id) { await wait(); id = songAt(arg); }
+  let id = songAt(arg); for (const wait of [() => libraryReady, loadSongIndex, () => refreshing]) if (!id) { await wait(); id = songAt(arg); }
   return id ?? arg;
 }
 export const songInfo = (id: string) => allSongs().find(s => s.id === id);
@@ -219,6 +239,7 @@ export async function openSong(id: string): Promise<Score> {
     if (!p) throw new Error('This song is not in the library any more.');
     sc = p.make();
   } else {
+    await libraryReady;
     const p = songs.mine[name];
     if (!p) throw new Error('This song is not in this browser. Import it again.');
     sc = unpack($state.snapshot(p) as Packed);
@@ -226,12 +247,13 @@ export async function openSong(id: string): Promise<Score> {
   fingerAll(sc);
   return sc;
 }
-export function saveSong(sc: Score): string {
+export async function saveSong(sc: Score): Promise<string> {
+  await libraryReady;
   songs.mine[sc.title] = pack(sc);
-  if (!write(LIB_KEY, $state.snapshot(songs.mine))) { delete songs.mine[sc.title]; throw new Error('Browser storage is full. Remove a song you no longer need, then import again.'); }
+  if (!await keepSongs([sc.title])) { delete songs.mine[sc.title]; throw new Error('Browser storage is full. Remove a song you no longer need, then import again.'); }
   prefs.section = 'mine'; nameSongs(); return 'l:' + sc.title;
 }
-export function removeSong(id: string) { delete songs.mine[id.slice(2)]; delete progress.songs[id]; delete progress.study[id]; write(LIB_KEY, $state.snapshot(songs.mine)); nameSongs(); }
+export function removeSong(id: string) { delete songs.mine[id.slice(2)]; delete progress.songs[id]; delete progress.study[id]; delete progress.marks[id]; void keepSongs([], [id.slice(2)]); nameSongs(); }
 export async function importFile(file: File, taken?: Set<string>): Promise<string> {
   const buf = new Uint8Array(await file.arrayBuffer());
   let sc: Score;
@@ -260,22 +282,24 @@ export const isNew = () => !prefs.seen && !Object.keys(progress.days).length && 
 export interface Wipe { progress: boolean; songs: boolean; prefs: boolean }
 /** Deletes the chosen saves for good. */
 export function resetSaves(w: Wipe) {
-  if (w.progress) Object.assign(progress, emptyProgress());
+  if (w.progress) Object.assign(progress, emptyProgress(), { marks: progress.marks });   // favourites are not practice history
   if (w.songs) {
-    for (const k of Object.keys(songs.mine)) { delete songs.mine[k]; delete progress.songs['l:' + k]; delete progress.study['l:' + k]; }
-    write(LIB_KEY, {}); prefs.site = ''; void forgetRemote().then(loadSongIndex);
+    const gone = Object.keys(songs.mine);
+    for (const k of gone) { delete songs.mine[k]; delete progress.songs['l:' + k]; delete progress.study['l:' + k]; delete progress.marks['l:' + k]; }
+    void keepSongs([], gone); prefs.site = ''; void forgetRemote().then(loadSongIndex);
   }
   if (w.prefs) { Object.assign(prefs, DEFAULTS); handSettings.staffOrder = prefs.staff; }
 }
 
 // ---------- backup ----------
 export const exportBackup = () => JSON.stringify({ app: 'klaviatura', v: 1, prefs: $state.snapshot(prefs), progress: $state.snapshot(progress), songs: $state.snapshot(songs.mine) });
-export function importBackup(text: string) {
+export async function importBackup(text: string) {
   let b: any; try { b = JSON.parse(text); } catch { b = null; }
   if (!['klaviatura', 'piano-practice'].includes(b?.app) ||   // the app's name until v0.3
       typeof b.progress !== 'object') throw new Error('This is not a backup file from this app.');
   Object.assign(progress, emptyProgress(), b.progress);
   Object.assign(prefs, DEFAULTS, b.prefs, { micId: '', midiIn: 'all' });   // device ids do not carry over
-  Object.assign(songs.mine, b.songs ?? {});
-  if (!write(LIB_KEY, $state.snapshot(songs.mine))) throw new Error('Progress was restored, but browser storage is too full for all songs.');
+  await libraryReady;
+  Object.assign(songs.mine, b.songs ?? {}); nameSongs();
+  if (!await keepSongs(Object.keys(b.songs ?? {}))) throw new Error('Progress was restored, but browser storage is too full for all songs.');
 }
