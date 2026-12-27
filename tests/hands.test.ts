@@ -67,6 +67,14 @@ describe('a bass note held under chords that are out of reach (Prelude in C shar
   it('the four staves of the ending go to the right hands', () => expect(sc.tracks.map(t => t.hand).join('')).toBe('RRLL'));
   it('no hand spreads wider than it can', () => { for (const h of ['L', 'R'] as const) for (const f of planHand(sc, h).frames) { const x = f.pose.tips.map(t => t.x); expect(Math.max(...x) - Math.min(...x)).toBeLessThan(11); } });
 });
+describe('bass and chord in turn (Korobeiniki)', () => {
+  const sc = parseMIDI(new Uint8Array(readFileSync('static/songs/korobeiniki.mid'))); fingerAll(sc);
+  it('the little finger stays for the bass, and the chord keeps one shape', () => {
+    const l = sc.notes.filter(n => n.hand === 'L'), shapes: string[] = [];
+    for (let i = 0; i < l.length; i++) if (l[i].midi === 53 && l[i + 2]?.midi === 62) shapes.push(`${l[i].f}${l[i + 1].f}${l[i + 2].f}`);
+    expect(shapes.length).toBeGreaterThan(4); expect([...new Set(shapes)]).toEqual(['421']);
+  });
+});
 describe('left hand of the Ukrainian anthem', () => {
   const sc = parseMIDI(new Uint8Array(readFileSync('static/songs/anthem-of-ukraine.mid'))); fingerAll(sc);
   it('octaves go from the little finger to the thumb and back', () => {

@@ -49,6 +49,13 @@ function tc(e0: number, f0: number, e1: number, f1: number, rush: number) {     
   return ad >= 8 ? leapCost(f0, f1) : 25;
 }
 const TRAVEL = 0.5;
+const HABIT = 3;                                // leaving a chord's usual shape: only for a clear gain
+const OOMPAH = 1.5;                             // the little finger shared by a bass note and the chord beside it
+/** Bass, then chord (oom-pah): the little finger stays with the bass, so the hand need not travel as far. */
+function sharesLittle(a: Layer, p: FState, b: Layer, s: FState) {
+  if (a.ps.length !== 1 || b.ps.length < 3 || p.fingers[0] !== 5 || s.fingers[s.fingers.length - 1] !== 5) return false;
+  return a.e[0] - b.e[b.e.length - 1] >= 5;          // the single note lies well beyond the chord's little-finger side
+}
 const HOLD_EPS = 0.08;                          // still sounding this long after a later onset = "held"
 // Group notes by onset. Each group also lists earlier notes (same hand) that are still sounding:
 // a held finger stays down, so it occupies that finger and limits what the hand can reach.
@@ -118,25 +125,54 @@ function fingerTrans(Lp: Layer, p: FState, Lc: Layer, s: FState) {
   const a0 = Lp.newIdx[0], a1 = Lp.newIdx[Lp.newIdx.length - 1], b0 = Lc.newIdx[0], b1 = Lc.newIdx[Lc.newIdx.length - 1];
   // how far the whole hand travels, which costs more when there is little time
   const far = Math.max(0, s.win[0] - p.win[1], p.win[0] - s.win[1]), rush = clamp(0.35 / (Lc.t - Lp.t), 0.6, 2.5);
-  return cons + TRAVEL * far * rush + (tc(Lp.e[a0], p.fingers[a0], Lc.e[b0], s.fingers[b0], rush) + tc(Lp.e[a1], p.fingers[a1], Lc.e[b1], s.fingers[b1], rush)) / 2;
+  const crowd = sharesLittle(Lp, p, Lc, s) || sharesLittle(Lc, s, Lp, p) ? OOMPAH : 0;
+  return cons + crowd + TRAVEL * far * rush + (tc(Lp.e[a0], p.fingers[a0], Lc.e[b0], s.fingers[b0], rush) + tc(Lp.e[a1], p.fingers[a1], Lc.e[b1], s.fingers[b1], rush)) / 2;
+}
+/** The cheapest state of every layer, one path through them all. */
+function cheapest(L: Layer[]): number[] {
+  L[0].states.forEach(s => { s.best = s.cost; s.back = -1; });
+  for (let i = 1; i < L.length; i++) L[i].states.forEach(s => {
+    let bb = Infinity, bi = 0;
+    L[i - 1].states.forEach((p, pi) => { const c = p.best + fingerTrans(L[i - 1], p, L[i], s); if (c < bb) { bb = c; bi = pi; } });
+    s.best = bb + s.cost; s.back = bi;
+  });
+  const last = L[L.length - 1].states, path: number[] = []; let bi = 0;
+  last.forEach((s, j) => { if (s.best < last[bi].best) bi = j; });
+  for (let i = L.length - 1; i >= 0; i--) { path[i] = bi; bi = L[i].states[bi].back; }
+  return path;
+}
+/** A chord that came out fingered in several ways gets one shape: the one that is cheapest over all the places it appears. */
+function habits(L: Layer[], path: number[]): Map<string, string> {
+  const at = new Map<string, number[]>();
+  L.forEach((Ly, i) => { if (Ly.ps.length >= 3 && Ly.newMask.every(Boolean)) { const k = String(Ly.ps); at.set(k, [...(at.get(k) ?? []), i]); } });
+  const out = new Map<string, string>();
+  for (const [keys, is] of at) {
+    const used = new Set(is.map(i => String(L[i].states[path[i]].fingers))); if (used.size < 2) continue;
+    let best = Infinity;
+    for (const shape of used) {
+      let c = 0;
+      for (const i of is) {
+        const s = L[i].states.find(x => String(x.fingers) === shape); if (!s) { c = Infinity; break; }
+        c += s.cost;
+        if (i > 0) c += fingerTrans(L[i - 1], L[i - 1].states[path[i - 1]], L[i], s);
+        if (i < L.length - 1) c += fingerTrans(L[i], s, L[i + 1], L[i + 1].states[path[i + 1]]);
+      }
+      if (c < best) { best = c; out.set(keys, shape); }
+    }
+  }
+  return out;
 }
 function fingerHand(H: Hand, notes: Note[], moved: Set<Note>) {
   let L: Layer[] = []; const doubled: [Note[], Note[]][] = [];
   const flush = () => {
     if (!L.length) return;
-    L[0].states.forEach(s => { s.best = s.cost; s.back = -1; });
-    for (let i = 1; i < L.length; i++) L[i].states.forEach(s => {
-      let bb = Infinity, bi = 0;
-      L[i - 1].states.forEach((p, pi) => { const c = p.best + fingerTrans(L[i - 1], p, L[i], s); if (c < bb) { bb = c; bi = pi; } });
-      s.best = bb + s.cost; s.back = bi;
-    });
-    const last = L[L.length - 1].states; let bi = 0;
-    last.forEach((s, j) => { if (s.best < last[bi].best) bi = j; });
-    for (let i = L.length - 1; i >= 0; i--) {
-      const Ly = L[i], s = Ly.states[bi];
-      Ly.ps.forEach((m, k) => { if (Ly.newMask[k]) Ly.map.get(m)!.forEach(n => { n.f = s.fingers[k]; }); });
-      bi = s.back;
+    let path = cheapest(L);
+    const shapes = habits(L, path);
+    if (shapes.size) {
+      L.forEach(Ly => { const want = shapes.get(String(Ly.ps)); if (want) Ly.states.forEach(s => { if (String(s.fingers) !== want) s.cost += HABIT; }); });
+      path = cheapest(L);
     }
+    L.forEach((Ly, i) => { const s = Ly.states[path[i]]; Ly.ps.forEach((m, k) => { if (Ly.newMask[k]) Ly.map.get(m)!.forEach(n => { n.f = s.fingers[k]; }); }); });
     L = [];
   };
   onsetLayers(notes, g => !!fingerOptions(g, H, moved)).forEach(g => {
